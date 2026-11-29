@@ -1382,6 +1382,57 @@ handle("task:check", (id, taskId, typed) => {
   return { right: out.right, sure: out.sure, verdict: out.verdict, suggest: out.suggest || null, one: Boolean(out.one), exam: decorate(store.view(exam)) };
 });
 
+// ---- 0.7 (builder A): book exercises with sub-questions, one answer per part.
+/** The typed parts of a task, cleaned: { key: text or a choice's position }. */
+function typedParts(typed) {
+  const out = {};
+  if (!typed || typeof typed !== "object") return out;
+  for (const [k, v] of Object.entries(typed).slice(0, 40)) {
+    if (!/^[a-z0-9]{1,16}$/.test(k)) continue;
+    out[k] = Number.isInteger(v) ? v : String(v ?? "").slice(0, 2000);
+  }
+  return out;
+}
+handle("task:parts", (id, taskId, typed, paper) => {
+  if (typeof taskId !== "string") throw coded("unknown");
+  let out = null;
+  const exam = store.change(id, (e) => (out = tasks.answerParts(e, taskId, typedParts(typed), today(), { paper: paper === true })));
+  if (!out) throw coded("unknown");
+  return { ...out, exam: decorate(store.view(exam)) };
+});
+/** «stimmt» / «stimmt nicht» for one part, after comparing with its solution. */
+handle("task:judge", (id, taskId, key, right) => {
+  if (typeof taskId !== "string" || typeof key !== "string" || typeof right !== "boolean") throw coded("unknown");
+  let out = null;
+  const exam = store.change(id, (e) => (out = tasks.judgePart(e, taskId, key, right, today())));
+  if (!out) throw coded("unknown");
+  return { ...out, exam: decorate(store.view(exam)) };
+});
+/** The person's own AI marks the parts in words that the app could not judge, against their solution. */
+handle("task:markParts", async (id, taskId, typed) => {
+  if (typeof taskId !== "string") throw coded("unknown");
+  const e0 = store.exam(id);
+  const found = tasks.allTasks(e0).find((x) => x.task.id === taskId);
+  if (!found || found.task.type !== "parts") throw coded("unknown");
+  const given = typedParts(typed);
+  const open = found.task.parts.filter((p) => p.kind !== "choice" && typeof given[tasks.partKey(p)] === "string" && given[tasks.partKey(p)].trim());
+  if (!open.length) return { parts: {}, exam: decorate(store.view(e0)) };
+  const questions = open.map((p) => ({ id: tasks.partKey(p), type: "text", prompt: [p.groupPrompt, p.prompt].filter(Boolean).join(" "), answer: p.solution || p.answer, points: 2 }));
+  const marks = SAMPLE ? {} : await run(id, "marks", (signal) => engine.mark(questions, given, tracked(id, signal)));
+  const out = {};
+  const exam = store.change(id, (e) => {
+    for (const q of questions) {
+      const m = marks[q.id];
+      if (!m) continue;
+      // Full points: right. None: wrong. Partly: the person judges.
+      if (m.points >= q.points) tasks.judgePart(e, taskId, q.id, true, today(), "ai");
+      else if (m.points === 0) tasks.judgePart(e, taskId, q.id, false, today(), "ai");
+      out[q.id] = { verdict: m.points >= q.points ? "right" : m.points === 0 ? "wrong" : "unsure", note: String(m.note || "").slice(0, 300) };
+    }
+  });
+  return { parts: out, exam: decorate(store.view(exam)) };
+});
+
 // ------------------------------------------------ the final exam, and questions on a topic
 
 /** A question as it is asked: without its answer. */

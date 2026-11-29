@@ -77,6 +77,7 @@ function answer(e, taskId, typed, today) {
   const ofStep = (topic.tasks || []).filter((x) => x.step === task.step && x.type !== "paper");
   const settled = (x) => {
     const r = planner.tickOf(e.taskResults, x.id) || {};
+    if (x.type === "parts") return partsSettled(x, r);
     return r.right || (x.checked === "none" && r.seen);
   };
   if (step && (right || !sure) && ofStep.every(settled) && !planner.tickOf(e.done, step.id)) {
@@ -108,10 +109,178 @@ function overrule(e, taskId, today) {
   const ofStep = (topic.tasks || []).filter((x) => x.step === task.step && x.type !== "paper");
   const settled = (x) => {
     const r = planner.tickOf(e.taskResults, x.id) || {};
+    if (x.type === "parts") return partsSettled(x, r);
     return r.right || (x.checked === "none" && r.seen);
   };
   if (step && ofStep.every(settled) && !planner.tickOf(e.done, step.id)) e.done[step.id] = { date: today, minutes: step.minutes, at: Date.now() };
   return true;
 }
 
-module.exports = { check, isRight, answer, overrule, allTasks };
+// ------------------------------------------------------------ 0.7: exercises with sub-parts
+// A book exercise with sub-questions (a, b, c and nested 1), 2), 3)) is one task of type
+// "parts": one answer per part, each checked on its own. A part is "right" only when the app is
+// sure; a part it cannot judge is "unsure" (its solution is shown and the person says «stimmt»
+// or «stimmt nicht»). Only a sure miss or the person's own «stimmt nicht» counts as wrong, and a
+// wrong part comes back the next day. Results live in taskResults[id].parts[key].
+const words = require("./words");
+
+/** The key of a part: its group and label, "a1" for a) 1). */
+const partKey = (p) => p.key || require("./parts").keyOf(p.group, p.label);
+
+/** The day after a YYYY-MM-DD date. */
+function nextDay(iso) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** What one typed part is: { verdict: "right" | "wrong" | "unsure" | "ask" }. */
+function checkPart(part, typed) {
+  const sure = part.checked && part.checked !== "none";
+  if (part.kind === "choice") {
+    if (!Number.isInteger(typed)) return { verdict: "unsure" };
+    if (typed === part.correct) return { verdict: sure ? "right" : "unsure" };
+    return { verdict: sure ? "wrong" : "unsure" };
+  }
+  const text = typeof typed === "string" ? typed.trim().slice(0, 2000) : "";
+  if (!text) return { verdict: "unsure", empty: true };
+  if (part.kind === "number") {
+    if (HEDGED.test(text)) return { verdict: "ask", one: true };
+    const tolerance = part.tolerance || 0;
+    const ok = answers.numberRight(text, part.value, tolerance) || (Number.isFinite(expr.value(text.split("=").pop())) && Math.abs(expr.value(text.split("=").pop()) - part.value) <= Math.max(tolerance, Math.abs(part.value) * 1e-6, 1e-12));
+    if (ok) return { verdict: sure ? "right" : "unsure", match: true };
+    return { verdict: sure ? "wrong" : "unsure" };
+  }
+  // Words: right only on a sure match with the solution in either language, else the person judges.
+  return { verdict: words.match(text, { accept: part.accept || [], keys: part.keys || [] }) === "right" ? "right" : "unsure" };
+}
+
+/** Is a parts task settled for its step: every part answered right, or judged by the person? */
+function partsSettled(task, result) {
+  const got = (result && result.parts) || {};
+  return task.parts.every((p) => {
+    const r = got[partKey(p)];
+    return r && (r.right || r.own !== undefined || r.ai !== undefined || r.seen);
+  });
+}
+
+/** Ticks the step off when every task of it is settled (shared by typed and parts tasks). */
+function tickStep(e, topic, task, today) {
+  const step = topic.steps.find((st) => st.id === task.step);
+  if (!step || planner.tickOf(e.done, step.id)) return;
+  const ofStep = (topic.tasks || []).filter((x) => x.step === task.step && x.type !== "paper");
+  const settled = (x) => {
+    const r = planner.tickOf(e.taskResults, x.id) || {};
+    if (x.type === "parts") return partsSettled(x, r);
+    return r.right || (x.checked === "none" && r.seen);
+  };
+  if (ofStep.every(settled)) {
+    e.done[step.id] = { date: today, minutes: step.minutes, at: Date.now() };
+    delete e.floor;
+  }
+}
+
+/** The wrong parts of a task come back the next day, as one repetition step with only those parts. */
+function bringBack(e, topic, task, wrongKeys, today) {
+  const againId = `again:${task.id}`;
+  e.again = e.again || [];
+  const old = e.again.find((a) => a.id === againId);
+  if (old) {
+    const st = old.steps[0];
+    if (st && !planner.tickOf(e.done, st.id)) st.parts = [...new Set([...(st.parts || []), ...wrongKeys])];
+    return;
+  }
+  e.again.push({
+    id: againId,
+    topicId: topic.id,
+    from: "task",
+    score: null,
+    steps: [{ id: `${task.id}/again`, kind: "solve", material: task.material, page: task.page, labels: [task.label], minutes: Math.max(2, Math.round(((task.minutes || 5) * wrongKeys.length) / task.parts.length)), repeat: true, tasks: [task.id], parts: wrongKeys, notBefore: nextDay(today) }],
+  });
+}
+
+/**
+ * Takes the typed parts of a "parts" task into the exam (`e`, changed in place). `typed` maps a
+ * part's key to its text (or a choice's position); parts not in it stay as they were. `paper`:
+ * the person solved on paper and only compares (nothing typed is checked). Returns
+ * { parts: { key: { verdict } }, right, wrong, unsure }.
+ */
+function answerParts(e, taskId, typed, today, { paper = false } = {}) {
+  const found = allTasks(e).find((x) => x.task.id === taskId);
+  if (!found || found.task.type !== "parts" || !typed || typeof typed !== "object") return null;
+  const { task, topic } = found;
+  e.taskResults = e.taskResults || {};
+  const before = planner.tickOf(e.taskResults, taskId) || { tries: 0, wrong: 0 };
+  const parts = { ...(before.parts || {}) };
+  const out = {};
+  const wrong = [];
+  for (const p of task.parts) {
+    const key = partKey(p);
+    if (!Object.prototype.hasOwnProperty.call(typed, key)) continue;
+    const old = parts[key] || { tries: 0 };
+    if (paper) {
+      out[key] = { verdict: "unsure", solution: true };
+      parts[key] = { ...old, seen: true, date: today };
+      continue;
+    }
+    const judged = checkPart(p, typed[key]);
+    if (judged.empty) continue;
+    out[key] = { verdict: judged.verdict, one: Boolean(judged.one) };
+    if (judged.verdict === "ask") continue;
+    const now = { tries: old.tries + 1, right: judged.verdict === "right", date: today, at: Date.now(), wrongs: old.wrongs || 0 };
+    if (judged.verdict === "unsure") now.seen = true;
+    if (judged.verdict === "wrong") {
+      now.wrongs += 1;
+      wrong.push(key);
+    }
+    parts[key] = now;
+  }
+  finishParts(e, topic, task, before, parts, wrong, today);
+  return summarise(task, parts, out);
+}
+
+/**
+ * The person's own judgement of a part («stimmt» / «stimmt nicht»), after comparing with the
+ * solution: it counts, and «stimmt nicht» brings the part back the next day.
+ */
+function judgePart(e, taskId, key, right, today, by = "own") {
+  const found = allTasks(e).find((x) => x.task.id === taskId);
+  if (!found || found.task.type !== "parts" || typeof right !== "boolean") return null;
+  const { task, topic } = found;
+  if (!task.parts.some((p) => partKey(p) === key)) return null;
+  e.taskResults = e.taskResults || {};
+  const before = planner.tickOf(e.taskResults, taskId) || { tries: 0, wrong: 0 };
+  const parts = { ...(before.parts || {}) };
+  const old = parts[key] || { tries: 0 };
+  parts[key] = { ...old, tries: Math.max(1, old.tries), right, ...(by === "ai" ? { ai: right } : { own: right }), seen: true, date: today, at: Date.now(), wrongs: (old.wrongs || 0) + (right ? 0 : 1) };
+  finishParts(e, topic, task, before, parts, right ? [] : [key], today);
+  return summarise(task, parts, { [key]: { verdict: right ? "right" : "wrong" } });
+}
+
+function finishParts(e, topic, task, before, parts, wrong, today) {
+  const all = task.parts.every((p) => (parts[partKey(p)] || {}).right);
+  const wrongs = Object.values(parts).reduce((n, r) => n + (r.wrongs || 0), 0);
+  e.taskResults[task.id] = { ...before, tries: before.tries + 1, right: all, wrong: wrongs, date: today, at: Date.now(), parts, ...(task.parts.every((p) => parts[partKey(p)]) ? { seen: true } : {}) };
+  tickStep(e, topic, task, today);
+  if (wrong.length) bringBack(e, topic, task, wrong, today);
+  // The repetition is done when its parts are right on a later day.
+  const back = (e.again || []).find((a) => a.id === `again:${task.id}`);
+  const st = back && back.steps[0];
+  if (st && !planner.tickOf(e.done, st.id) && (st.parts || []).every((k) => (parts[k] || {}).right && parts[k].date !== undefined && (!st.notBefore || today >= st.notBefore))) {
+    e.done[st.id] = { date: today, minutes: st.minutes, at: Date.now() };
+  }
+}
+
+function summarise(task, parts, out) {
+  const n = { right: 0, wrong: 0, unsure: 0, open: 0 };
+  for (const p of task.parts) {
+    const r = parts[partKey(p)];
+    if (!r) n.open++;
+    else if (r.right) n.right++;
+    else if (r.own === false || r.ai === false || (r.wrongs && !r.seen)) n.wrong++;
+    else n.unsure++;
+  }
+  return { parts: out, ...n };
+}
+
+module.exports = { check, isRight, answer, overrule, allTasks, partKey, checkPart, answerParts, judgePart, partsSettled, nextDay };

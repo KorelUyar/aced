@@ -6,6 +6,7 @@ import { t, longDate, errorCode } from "./i18n.js";
 import { Rich } from "./rich.js";
 import { Book } from "./book.js";
 import { Problem } from "./claude.js";
+import { Parts } from "./parts.js";
 
 const api = window.aced;
 export const PANELS = ["book", "formulas"];
@@ -362,9 +363,11 @@ function Tasks({ exam, task: step, show, close, app }) {
       <button class="page-link task-source" onClick=${() => show(task.material, task.page)}>
         ${task.variant ? t("variantOf", t("page", printed(m, task.page)), task.label) : t("fromBook", t("page", printed(m, task.page)), task.label)}
       </button>
-      <p class="task-prompt"><${Rich} text=${task.prompt} /></p>
+      ${task.type !== "parts" && html`<p class="task-prompt"><${Rich} text=${task.prompt} /></p>`}
       ${task.figure && m && m.type === "pdf" && !m.missing && html`<${Figure} exam=${exam} task=${task} />`}
-      ${task.type === "choice"
+      ${task.type === "parts"
+        ? html`<${Parts} key=${task.id} exam=${exam} task=${task} only=${step.parts} app=${app} />`
+        : html`${task.type === "choice"
         ? html`<div class="choices" role="radiogroup" aria-label=${t("resultLabel")}>
             ${task.choices.map(
               (c, k) =>
@@ -410,7 +413,7 @@ function Tasks({ exam, task: step, show, close, app }) {
         </ol>
         <p class="summary-result"><b>${t("resultWord")}</b> <${Rich} text=${task.answer} /></p>
         ${task.checked === "none" && html`<p class="muted task-unsure">${t("solutionUnsure")}</p>`}
-      </div>`}
+      </div>`}`}
       <footer class="task-nav">
         <button class="btn plain" disabled=${at === 0} onClick=${() => setAt(at - 1)}>${t("previous")}</button>
         <span class="task-dots" aria-hidden="true">

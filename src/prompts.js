@@ -131,6 +131,32 @@ The material above holds the pages the student would otherwise read for this top
 All together it must read in 2 to 3 minutes: at most about 350 words.`;
 }
 
+// ---- 0.7 (builder A): one sub-question of a book exercise (a, b, c, nested 1), 2), 3)).
+const PART = obj({
+  group: str,
+  group_prompt: str,
+  label: str,
+  prompt: str,
+  kind: { type: "string", enum: ["text", "long", "number", "choice"] },
+  value: num,
+  tolerance: num,
+  unit: str,
+  choices: list(str),
+  correct: int,
+  answer: str,
+  accept: list(str),
+  keys: list(str),
+  book_answer: str,
+});
+const PARTS_RULES = `- "parts": only for type "parts", else empty. Use type "parts" whenever the exercise has sub-questions (a, b, c ... or 1), 2), 3), also nested like a) 1) 2)), and in every case where it asks for words (name, explain, give reasons, true or false with a reason, sort, fill in). One entry per sub-question that gets its own answer, in the order printed:
+  - "group": the label of the outer sub-question for a nested one (e.g. "a" for a) 1)), else empty. "group_prompt": that outer sub-question's text, copied, only on the first entry of the group; else empty.
+  - "label": the sub-question's own label as printed, letter or number only ("a", "1"). An exercise without sub-questions is one entry with an empty label.
+  - "prompt": its text copied exactly as printed. Copy, never rephrase.
+  - "kind": "number" for a calculation (the result in "value", "tolerance", "unit"); "choice" where options are printed or it is true/false ("choices" as printed, or ["richtig", "falsch"] / ["true", "false"] in the language of the exercise, "correct" the position of the right one); "long" where a reason, an explanation or two or more answers are asked; else "text".
+  - "answer": the expected answer as a short model solution in the language of the exercise. "accept": the same answer worded in German and in English and in other usual wordings (1 to 4 short entries; a technical term in both languages). "keys": 1 to 4 key terms a right answer must contain, alternatives joined with | (e.g. "Regress|recourse"); empty for "number" and "choice".
+  - "book_answer": the book's own solution of this sub-question, copied as printed, only if the material shows it (a solutions page, a field «Lösung anzeigen»); else empty.
+  Fields that do not belong to the kind: "value" 0, "tolerance" 0, "choices" empty, "correct" -1.`;
+
 // The book's exercises, copied so they can be solved in the app: the result is typed, nothing else.
 const TASKS = obj({
   tasks: list(
@@ -140,7 +166,8 @@ const TASKS = obj({
       label: str,
       prompt: str,
       needs_figure: { type: "boolean" },
-      type: { type: "string", enum: ["number", "numbers", "choice", "expression", "paper"] },
+      type: { type: "string", enum: ["number", "numbers", "choice", "expression", "paper", "parts"] },
+      parts: list(PART), // 0.7: sub-questions
       value: num,
       values: list(num),
       ordered: { type: "boolean" },
@@ -177,8 +204,10 @@ For each exercise, one entry:
   - "numbers": several numbers in "values". "ordered": true when their order matters (a point (x, y), coordinates), false when it does not (the solutions of an equation).
   - "choice": the exercise itself offers options: "choices" as printed, "correct" the position of the right one (from 0).
   - "expression": the result is a term or a function, such as a vertex form: in "expression", in plain notation with x as the variable, * for multiplication and ^ for powers (e.g. "2*(x-2)^2-5").
-  - "paper": the result cannot be typed (a sketch, a proof, a long explanation). Then "solution" says what a correct result looks like.
+  - "parts": the exercise has sub-questions, or asks for words: see "parts" below.
+  - "paper": the result cannot be typed at all (a sketch, a drawing, a proof). Then "solution" says what a correct result looks like.
   Fields that do not belong to the type: "value" 0, "values" and "choices" empty, "correct" -1, "expression" empty.
+${PARTS_RULES}
 - "answer": the result as the student writes it, in one line with LaTeX. "form": how to type it, in a few words in the language of the material (e.g. "Scheitelpunkt als x; y", "beide Lösungen, getrennt mit ;").
 - "hint": one sentence that helps with the first step, without giving the result.
 - "solution": the worked solution in 2 to 6 short steps, each a line with LaTeX.

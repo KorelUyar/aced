@@ -350,6 +350,27 @@ const STRINGS = {
     taskPlaceholder_numbers: "all results",
     taskPlaceholder_point: "the point",
     taskPlaceholder_expression: "the result",
+    taskPlaceholder_paper: "your answer",
+    taskForm_paper: "Solve it on paper, then compare with the solution.",
+    // ---- 0.7 (builder A): exercises with sub-questions
+    partAnswer: (l) => (l ? `Answer to ${l})` : "Answer"),
+    partPlaceholder_text: "your answer",
+    partPlaceholder_long: "your answer, in a few lines",
+    partPlaceholder_number: "the result",
+    partFromBook: "Book:",
+    partFromFile: "Solutions file:",
+    partFromAi: "AI solution, not confirmed:",
+    partBackTomorrow: "Back tomorrow",
+    partSameMeaning: "Same meaning",
+    partSame: "Right",
+    partNotQuite: "Not quite",
+    partsMode: "How you answer",
+    partsTyped: "Type my answers",
+    partsPaper: "Solved on paper",
+    partsAskAi: "Let my AI judge",
+    partsSolutions: "Solutions",
+    partsScore: (r, w, j, o) => [r && `${r} right`, w && `${w} wrong`, j && `${j} to judge`, o && `${o} open`].filter(Boolean).join(" · "),
+    wholeCase: "Whole case",
     taskForm_number: "One number, e.g. -1 or 2.5",
     taskForm_numbers: "All results, separated by ; (e.g. 3; 4)",
     taskForm_point: "The point as x; y (e.g. 2; -3 or 2|-3)",
@@ -904,6 +925,27 @@ const STRINGS = {
     taskPlaceholder_numbers: "alle Ergebnisse",
     taskPlaceholder_point: "der Punkt",
     taskPlaceholder_expression: "das Ergebnis",
+    taskPlaceholder_paper: "deine Antwort",
+    taskForm_paper: "Auf Papier lösen und dann mit der Lösung vergleichen.",
+    // ---- 0.7 (builder A): Aufgaben mit Teilfragen
+    partAnswer: (l) => (l ? `Antwort zu ${l})` : "Antwort"),
+    partPlaceholder_text: "deine Antwort",
+    partPlaceholder_long: "deine Antwort, in ein paar Zeilen",
+    partPlaceholder_number: "das Ergebnis",
+    partFromBook: "Buch:",
+    partFromFile: "Lösungsdatei:",
+    partFromAi: "Lösung der KI, nicht bestätigt:",
+    partBackTomorrow: "Kommt morgen wieder",
+    partSameMeaning: "Gleiche Bedeutung",
+    partSame: "Stimmt",
+    partNotQuite: "Stimmt nicht",
+    partsMode: "Wie du antwortest",
+    partsTyped: "Antworten tippen",
+    partsPaper: "Auf Papier gelöst",
+    partsAskAi: "Meine KI entscheiden lassen",
+    partsSolutions: "Lösungen",
+    partsScore: (r, w, j, o) => [r && `${r} richtig`, w && `${w} falsch`, j && `${j} zu beurteilen`, o && `${o} offen`].filter(Boolean).join(" · "),
+    wholeCase: "Ganzer Fall",
     taskForm_number: "Eine Zahl, z. B. -1 oder 2,5",
     taskForm_numbers: "Alle Ergebnisse, getrennt mit ; (z. B. 3; 4)",
     taskForm_point: "Der Punkt als x; y (z. B. 2; -3 oder 2|-3)",
@@ -1127,7 +1169,8 @@ export function setLang(lang) {
 export const lang = () => LANG;
 
 export function t(key, ...args) {
-  const v = STRINGS[LANG][key] ?? STRINGS.en[key] ?? key;
+  // 0.7: a key without a text never reaches the screen: an empty string (and a note for us).
+  const v = STRINGS[LANG][key] ?? STRINGS.en[key] ?? (console.warn("aced: no text for", key), "");
   const out = typeof v === "function" ? v(...args) : v;
   return typeof out === "string" ? out.replaceAll("{app}", APP) : out;
 }

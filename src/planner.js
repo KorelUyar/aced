@@ -168,7 +168,9 @@ function buildPlan(exam, today) {
   for (const t of tasks) {
     if (t.done) continue;
     const fits = (i) => left[i] >= t.minutes * 0.6 || (left[i] > 0 && !days[i].tasks.some((x) => !x.done));
-    while (at < days.length - 1 && !fits(at)) at++;
+    // 0.7: a wrong part of an exercise comes back the next day, not the same day.
+    const later = (i) => t.step.notBefore && days[i].date < t.step.notBefore;
+    while (at < days.length - 1 && (!fits(at) || later(at))) at++;
     days[at].tasks.push(t);
     left[at] -= t.minutes;
   }

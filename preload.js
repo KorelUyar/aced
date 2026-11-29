@@ -117,6 +117,10 @@ contextBridge.exposeInMainWorld("aced", {
   checkTask: (id, taskId, typed) => call("task:check", id, taskId, typed),
   // "My result was right" for a task, and the AI's check of solutions that are not confirmed yet.
   overruleTask: (id, taskId) => call("task:overrule", id, taskId),
+  // 0.7: an exercise with sub-questions: typed parts checked, «stimmt / stimmt nicht», the AI's marks.
+  checkParts: (id, taskId, typed, paper) => call("task:parts", id, taskId, typed, paper),
+  judgePart: (id, taskId, key, right) => call("task:judge", id, taskId, key, right),
+  markParts: (id, taskId, typed) => call("task:markParts", id, taskId, typed),
   confirmTasks: (id) => call("tasks:confirm", id),
   // A page as a picture (a data URL), for a task that needs its figure or table.
   pagePicture: (id, materialId, page) => call("page:picture", id, materialId, page),

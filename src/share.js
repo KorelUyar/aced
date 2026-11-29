@@ -75,7 +75,7 @@ const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== und
  * The Aced file of an exam, as a Buffer. `chosen`: the ids of the material to send with it.
  * `pdfOf(material)` / `textOf(material)` give a material's PDF (Buffer) or its pages of text.
  */
-const TASK_FIELDS = ["id", "step", "material", "page", "label", "prompt", "figure", "type", "value", "values", "ordered", "tolerance", "unit", "choices", "correct", "expression", "answer", "form", "hint", "solution", "compute", "bookAnswer", "answerPage", "variant", "minutes"];
+const TASK_FIELDS = ["id", "step", "material", "page", "label", "prompt", "figure", "type", "value", "values", "ordered", "tolerance", "unit", "choices", "correct", "expression", "answer", "form", "hint", "solution", "compute", "bookAnswer", "answerPage", "variant", "minutes", "parts"];
 
 /** Is this material a book (the one kind whose name goes along even when it stays home)? */
 const isBook = (m) => m.kind === "book" && m.from !== "pictures";
@@ -249,7 +249,10 @@ function cleanLearning(t, steps, ids) {
   const tasks = list(t.tasks, 40)
     .map((x) => {
       if (!x || typeof x !== "object" || !id(x.id) || seen.has(x.id) || !solve.has(x.step) || !ids.has(x.material)) return null;
-      const type = ["number", "numbers", "choice", "expression", "paper"].includes(x.type) ? x.type : null;
+      const type = ["number", "numbers", "choice", "expression", "paper", "parts"].includes(x.type) ? x.type : null;
+      // 0.7: sub-questions, every field checked; a part's solution from a file is never confirmed.
+      const parts = type === "parts" ? require("./parts").clean(x.parts, { trusted: false }) : [];
+      if (type === "parts" && !parts.length) return null;
       const prompt = str(x.prompt, 2000).trim();
       if (!type || !prompt) return null;
       seen.add(x.id);
@@ -284,6 +287,7 @@ function cleanLearning(t, steps, ids) {
         answerPage: int(x.answerPage, 0, 100000, 0),
         variant: x.variant === true,
         minutes: int(x.minutes, 1, 60, 5),
+        ...(type === "parts" ? { parts } : {}),
       };
     })
     .filter(Boolean);
@@ -683,4 +687,4 @@ const fileName = (name, ext) => `${String(name || "Exam").replace(/[\\/:*?"<>|\u
 
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "aced-share-"));
 
-module.exports = { pack, packExam, unpack, importExam, supplyBook, probeOf, editionOf, blankPictureNotes, blankInfo, fileName, tempDir, zipOf, FORMAT, VERSION, LIMITS };
+module.exports = { pack, packExam, unpack, importExam, supplyBook, probeOf, editionOf, blankPictureNotes, blankInfo, fileName, tempDir, zipOf, FORMAT, VERSION, LIMITS, cleanStrategy };

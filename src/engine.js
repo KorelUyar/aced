@@ -505,6 +505,7 @@ async function writeTasks(exam, topicId, { onUsage, onKey, signal } = {}) {
       // The book's answer counts only where it is really printed: on the page named, in this book.
       answerPage: r.book_answer && printedOn(src, r.answer_page, r.book_answer, label) ? r.answer_page : 0,
       minutes: clamp(r.minutes || 5, 1, 60),
+      ...partsOf(r),
     });
   }
   // A task that needs its figure or table shows that part of its page.
@@ -517,6 +518,16 @@ async function writeTasks(exam, topicId, { onUsage, onKey, signal } = {}) {
     }
   }
   return confirmTasks(tasks, { exam, signal, onUsage, onKey });
+}
+
+// ---- 0.7 (builder A): an exercise with sub-questions becomes a "parts" task.
+const PARTS = require("./parts");
+function partsOf(r) {
+  if (r.type !== "parts") return {};
+  const parts = PARTS.clean(r.parts, { trusted: true }).map((p) => ({ ...p, checked: "none" }));
+  // No parts copied: the exercise is solved on paper with its whole solution, as before.
+  if (!parts.length) return { type: "paper" };
+  return { type: "parts", parts };
 }
 
 /**
@@ -625,7 +636,7 @@ function bookConfirms(exam, x) {
  * request, for the second solving.
  */
 async function confirmTasks(tasks, { exam = null, signal, onUsage, onKey } = {}) {
-  const typed = tasks.filter((x) => x.type !== "paper");
+  const typed = tasks.filter((x) => x.type !== "paper" && x.type !== "parts");
   let again = [];
   if (typed.length) {
     const list = typed.map((x, i) => `${i}. (${x.type}${x.type === "numbers" ? (x.ordered ? ", in order" : ", any order") : ""}${x.type === "choice" ? ": " + x.choices.map((c, k) => `${k}) ${c}`).join("  ") : ""}) ${x.prompt}`).join("\n");
@@ -650,6 +661,10 @@ async function confirmTasks(tasks, { exam = null, signal, onUsage, onKey } = {})
         : !computed;
     // The book's printed answer counts only from this Mac's own copy of the page: never from a file.
     const book = bookConfirms(exam, x);
+    if (x.type === "parts") {
+      x.checked = x.parts.every((p) => p.checked !== "none") ? "book" : "none";
+      continue;
+    }
     x.checked = x.type === "paper" ? "none" : book ? "book" : second && second.sure !== false && agree(x, second) && sums ? "twice" : "none";
   }
   return tasks;
