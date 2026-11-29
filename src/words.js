@@ -44,7 +44,9 @@ function hasKey(typed, key) {
     .split("|")
     .map((alt) => tokens(alt))
     .filter((alt) => alt.length)
-    .some((alt) => alt.every((k) => typed.some((w) => near(w, k) || (k.length >= 6 && w.includes(k)))));
+    // A key inside a longer word counts once (a compound like «Privathaftpflicht»), not a word
+    // that holds it twice or is glued to another copy of the answer.
+    .some((alt) => alt.every((k) => typed.some((w) => near(w, k) || (k.length >= 6 && w.includes(k) && w.indexOf(k) === w.lastIndexOf(k)))));
 }
 
 /**
@@ -59,7 +61,12 @@ function match(typed, { accept = [], keys = [] } = {}) {
     if (want.length && want.length === words.length && want.every((w, i) => near(w, words[i]))) return "right";
   }
   const usable = keys.filter((k) => tokens(k).length);
-  if (usable.length && usable.every((k) => hasKey(words, k))) return "right";
+  // An answer that says «no» / «kein» next to the key terms, or with words glued to another copy
+  // of themselves («insurancecomprehensive»), is not taken as right on this Mac.
+  const negated = /(^|[^a-zäöü])(kein\w*|nicht|ohne|no|not|without|never|nie)(?![a-zäöü])/i.test(String(typed));
+  const glued = words.some((w) => words.some((v) => v !== w && v.length >= 6 && w.length >= v.length + 5 && w.includes(v)));
+  if (glued) return "unsure";
+  if (usable.length && !negated && usable.every((k) => hasKey(words, k))) return "right";
   return "unsure";
 }
 

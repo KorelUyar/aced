@@ -92,8 +92,15 @@ export function Parts({ exam, task, only, app }) {
   const shown = only && only.length ? task.parts.filter((p) => only.includes(p.key)) : task.parts;
   const stored = ((exam.taskResults || {})[task.id] || {}).parts || {};
   const [paper, setPaper] = useState(false);
-  const [typed, setTyped] = useState({});
-  const [seen, setSeen] = useState({}); // key -> { verdict, solution, note }
+  // What was typed and how it was marked last time, shown again when the exercise is reopened.
+  const [typed, setTyped] = useState(() => Object.fromEntries(Object.entries(stored).filter(([, r]) => r && r.typed !== undefined).map(([k, r]) => [k, r.typed])));
+  const [seen, setSeen] = useState(() =>
+    Object.fromEntries(
+      Object.entries(stored)
+        .filter(([, r]) => r && r.typed !== undefined)
+        .map(([k, r]) => [k, { verdict: r.right ? "right" : r.own === false || r.ai === false || (r.tries > 0 && !r.seen) ? "wrong" : "unsure" }]),
+    ),
+  ); // key -> { verdict, solution, note }
   const [busy, setBusy] = useState(false);
   const [wide, setWide] = useState(false);
   const mark = (patch) => setSeen((old) => Object.fromEntries([...Object.entries(old), ...Object.entries(patch).map(([k, v]) => [k, { ...(old[k] || {}), ...v }])]));

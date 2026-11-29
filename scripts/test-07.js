@@ -213,6 +213,39 @@ test(() => {
   ok(/not only the first page/.test(P.SYSTEM), "the system rule no longer follows the first page");
 });
 
+// ---- fixes after the test run on real material
+test(() => {
+  const SOL = require("../src/solutions");
+  const W = require("../src/words");
+  const T = require("../src/tasks");
+  // A solutions file used as the book: the printed lines under each label, not the question.
+  const rows = [
+    { x: 40, y: 700, text: "7. Welche Versicherung zahlt?" },
+    { x: 43, y: 680, text: "a) Mia Muster stürzt beim Wandern und bricht sich den Arm." },
+    { x: 59, y: 660, text: "Unfallversicherung: Heilungskosten" },
+    { x: 43, y: 640, text: "b) Tom Beispiel fährt mit dem eigenen Auto gegen einen Pfosten. Der Schaden beträgt CHF 3100." },
+    { x: 59, y: 620, text: "Vollkaskoversicherung von Tom Beispiel: CHF 3100" },
+    { x: 43, y: 600, text: "c) Eine Frage ohne gedruckte Lösung." },
+  ];
+  const task = { prompt: "Ordnen Sie zu.", parts: [
+    { key: "a", prompt: "Mia Muster stürzt beim Wandern und bricht sich den Arm.", solution: "Unfallversicherung: Heilungskosten (versichert: Mia Muster)", checked: "none" },
+    { key: "b", prompt: "Tom Beispiel fährt mit dem eigenen Auto gegen einen Pfosten. Der Schaden beträgt CHF 3100.", solution: "Vollkaskoversicherung", checked: "none" },
+    { key: "c", prompt: "Eine Frage ohne gedruckte Lösung.", solution: "Etwas ganz anderes", checked: "none" },
+  ] };
+  const n = SOL.confirmPrinted(task, SOL.regionOf(rows, "7"));
+  same([n, task.parts.map((p) => p.checked)], [2, ["file", "file", "none"]], "a solutions book confirms the printed parts only");
+  same(task.parts[1].solution, "Vollkaskoversicherung von Tom Beispiel: CHF 3100", "the printed words replace the AI's");
+  // Offline words: glued copies and «kein» are not right.
+  same(W.match("comprehensive insurancecomprehensive insurance", { keys: ["comprehensive insurance"] }), "unsure", "a glued copy is not right");
+  same(W.match("kein Regress", { keys: ["Regress"] }), "unsure", "a negated key is not right");
+  same(W.match("Regress", { keys: ["Regress"] }), "right", "the key alone is right");
+  // A part still to judge keeps the step open.
+  const t = { parts: [{ key: "a" }, { key: "b" }] };
+  ok(!T.partsSettled(t, { parts: { a: { tries: 1, right: true }, b: { tries: 1, right: false, seen: true } } }), "an unsure part keeps the step open");
+  ok(T.partsSettled(t, { parts: { a: { tries: 1, right: true }, b: { tries: 1, right: false, own: false, seen: true } } }), "a judged part settles it");
+  ok(T.partsSettled(t, { parts: { a: { tries: 1, right: true }, b: { tries: 1, right: false, wrongs: 1 } } }), "a part checked wrong settles it");
+});
+
 app.whenReady().then(async () => {
   for (const fn of tests) {
     try {

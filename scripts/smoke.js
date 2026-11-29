@@ -279,7 +279,7 @@ app.whenReady().then(async () => {
       // ---- the strategy, and the exam on one screen
       signInState("ok");
       await click(".analysis #retry");
-      assert.match(await text(".estimate"), /one to two minutes/, "the estimate says how long it usually takes");
+      assert.match(await text(".estimate"), /10 to 20 minutes/, "the estimate says how long it usually takes");
       await click("#startAnalysis");
       await until(`!!document.querySelector('.path .step')`, 30000);
       e = exam();
@@ -338,7 +338,7 @@ app.whenReady().then(async () => {
       signInState("slow");
       await click("#startAnalysis"); // "work it out again anyway"
       await until(`!!document.querySelector('.analysis .running')`);
-      assert.match(await text(".analysis .running"), /0:0\d · usually one to two minutes/, "a run says how long it has been going and how long it usually takes");
+      assert.match(await text(".analysis .running"), /0:0\d · usually 10 to 20 minutes/, "a run says how long it has been going and how long it usually takes");
       assert.equal(await js(`window.aced.analyze(${JSON.stringify(e.id)}).then(() => 'started', (err) => err.message)`), "busy", "the same run cannot be started twice");
       await click(".bar > .bar-btn"); // back to the plan: the run is still shown there
       await until(`!!document.querySelector('.plan .running')`);

@@ -1248,7 +1248,8 @@ async function summarise(id, signal, say) {
 function learning07(exam) {
   const topics = exam.strategy ? exam.strategy.topics : [];
   const bites = topics.filter((t) => t.summary && !(t.summary.bites && t.summary.bites.length)).map((t) => t.id);
-  const parts = topics.filter((t) => Array.isArray(t.tasks) && t.tasks.some((x) => x.type === "paper")).map((t) => t.id);
+  // 0.7 fix: also topics with no exercises at all (a shared 0.6 exam often has none), once.
+  const parts = topics.filter((t) => Array.isArray(t.tasks) && (t.tasks.some((x) => x.type === "paper") || (!t.tasks.length && !t.parts07 && t.steps.some((st) => st.kind === "solve")))).map((t) => t.id);
   return { bites, parts, calls: bites.length + parts.length * 2 };
 }
 handle("learn07", async (id) => {
@@ -1279,11 +1280,12 @@ handle("learn07", async (id) => {
       try {
         const list = await engine.writeTasks(store.exam(id), topicId, tracked(id, signal));
         // Results are kept by the task's id (its step and label): what was solved stays solved.
-        if (list.length)
-          store.change(id, (e) => {
-            const topic = e.strategy && e.strategy.topics.find((t) => t.id === topicId);
-            if (topic) topic.tasks = list;
-          });
+        store.change(id, (e) => {
+          const topic = e.strategy && e.strategy.topics.find((t) => t.id === topicId);
+          if (!topic) return;
+          if (list.length) topic.tasks = list;
+          topic.parts07 = true; // asked once: a topic whose book has no exercises is not offered again
+        });
       } catch (err) {
         if (err.code === "cancelled") throw err;
       }

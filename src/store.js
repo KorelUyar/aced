@@ -67,7 +67,9 @@ const DATA_FORMAT = 7;
 let frozen = false; // the old file could not be copied: nothing is written over it
 function keepOld(text, saved) {
   if (!file || (Number(saved.format) || 0) >= DATA_FORMAT) return null;
-  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
+  // Local time, as the person reads the clock (not UTC).
+  const d = new Date();
+  const stamp = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace(/:/g, "-");
   const copy = file.replace(/\.json$/, `.before-${DATA_FORMAT}.${stamp}.json`);
   try {
     // Started again before anything was saved: the same old file is not copied a second time.

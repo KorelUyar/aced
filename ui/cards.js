@@ -180,11 +180,13 @@ const roundNo = (round) => (round.queue.length ? round.queue[0].pass : 1 + Math.
 
 function Card({ card, flipped, flip }) {
   const page = card.page ? html`<span class="src">${t("cardsPage", card.page)}</span>` : null;
+  // 0.7 fix: without a meaning yet, the front shows one language and the back the other.
+  const bare = !card.def && !card.def2;
   if (!flipped)
     return html`<section class="card" data-side="front" onClick=${flip}>
       <span class="side-label">${t("cardsTerm")}</span>${page}
       <p class="front-term">${card.term}</p>
-      ${card.term2 && html`<p class="front-term2">${card.term2}</p>`}
+      ${card.term2 && !bare && html`<p class="front-term2">${card.term2}</p>`}
       <p class="front-hint">${t("cardsHint")}</p>
     </section>`;
   const plain = !card.def && !card.def2;

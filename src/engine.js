@@ -80,14 +80,20 @@ function estimate(exam) {
   const calls = large.length ? 2 : 1;
   const fixed = whole.reduce((sum, s) => sum + s.m.chars, 0) + g.objectives.length + calls * (P.SYSTEM.length + 2500);
   const locateChars = large.length ? large.reduce((sum, s) => sum + outlineBlock(s).length, 0) + g.objectives.length : 0;
+  // 0.7 fix: after the strategy, each topic gets its summary with small steps and its exercises
+  // (copied, then solved again): about three requests per topic, each with its pages and the
+  // instructions, and long answers. Measured on a real 18-page chapter with 8 topics: about
+  // 160'000 tokens in and 100'000 out beyond the strategy.
+  const bookChars = whole.reduce((sum, s) => sum + s.m.chars, 0) + (large.length ? budget * EXPECTED_PICK : 0);
+  const learnIn = (topics) => topics * 3 * 5000 + 3 * tokens(bookChars);
   return {
     blocked,
-    input: tokens(fixed + locateChars + (large.length ? budget * EXPECTED_PICK : 0)),
-    inputMax: tokens(fixed + locateChars + (large.length ? budget : 0)),
+    input: tokens(fixed + locateChars + (large.length ? budget * EXPECTED_PICK : 0)) + learnIn(8),
+    inputMax: tokens(fixed + locateChars + (large.length ? budget : 0)) + learnIn(12),
     // The formula sheet is written right after, from the same pages (read a second time).
     again: tokens(whole.reduce((sum, s) => sum + s.m.chars, 0) + g.objectives.length + (large.length ? budget * EXPECTED_PICK : 0)),
     // The answers themselves are small; the model's own thinking is billed as output too.
-    output: (large.length ? 5000 : 4000) + 3000,
+    output: (large.length ? 5000 : 4000) + 3000 + 8 * 12000,
     finds: large.length > 0,
     sources: g.sources.length,
     scanned: g.scanned.map((m) => m.title),
@@ -169,6 +175,8 @@ function findLabel(text, label, recognised = false) {
  * file; `offset` (file page minus printed page) lets that be put right as well.
  */
 function checkExercise(source, page, label, offset = 0) {
+  // 0.7 fix: "8 b" (an exercise with a sub-letter) stands where its number "8" stands.
+  label = String(label).trim().replace(/^(\d{1,4}(?:\.\d{1,2})?)\s*\(?[a-z]\)?$/i, "$1");
   const count = source.data.pages.length;
   const number = /^\d{1,4}$/.test(String(label).trim()) ? Number(label) : 0;
   // A page's own number in its running head or foot is not an exercise. Without this, the
@@ -578,7 +586,17 @@ async function bookSolutions(exam, tasks, g, signal) {
           if (n > x.page && !region.found) break;
         }
       }
+      // The book is itself a solutions file: the solutions are printed under the sub-questions.
+      if (file && solFiles.some((sm) => sm.id === m.id)) {
+        for (const n of [x.page, x.page + 1]) {
+          if (n > (m.pages || 1e9) || x.parts.every((p) => p.checked !== "none")) break;
+          const got = await files.pdfSolutions(file, n, signal);
+          const region = SOL.regionOf(got.rows, n === x.page ? x.label : "");
+          if (region && (n > x.page || region.found)) SOL.confirmPrinted(x, region);
+        }
+      }
       for (const sm of solFiles) {
+        if (sm.id === x.material) continue;
         if (x.parts.every((p) => p.checked !== "none")) break;
         const src = g.sources.find((s) => s.m.id === sm.id);
         const at = src ? SOL.pageOf(src.data.pages, x) : 0;

@@ -117,4 +117,44 @@ function pageOf(pages, task) {
   return score >= 0.6 ? best : 0;
 }
 
-module.exports = { regionOf, labelsOf, assign, extraLines, apply, pageOf };
+/**
+ * A book with the solutions printed under each sub-question (a teacher's solutions file used as
+ * the book): the lines from a part's label to the next label, without the ones that repeat the
+ * question, are its printed solution. It counts when it agrees with the AI's solution (the same
+ * exercise was found); the printed words then replace the AI's. Changes the task in place.
+ */
+const FOOTER = /persönliches exemplar|verlag skv|^\d{1,4}$/i;
+function confirmPrinted(task, region) {
+  const labels = labelsOf(region);
+  let n = 0;
+  for (const p of task.parts || []) {
+    if (p.checked !== "none" || !p.solution) continue;
+    const i = labels.findIndex((l) => l.key === p.key);
+    if (i < 0) continue;
+    const next = labels.slice(i + 1).find((l) => l.y < labels[i].y - 1);
+    const asked = new Set(words.tokens(`${task.prompt || ""} ${p.prompt || ""}`));
+    const block = region.rows.filter((r) => r.y <= labels[i].y + 1 && (!next || r.y > next.y + 1) && r.y > region.bottom && !FOOTER.test(r.text.trim()));
+    // The question comes first (its label row and the rows that repeat it), then the solution.
+    let open = false;
+    const printed = block
+      .map((r, k) => ({ k, text: r.text.replace(LETTER, "").replace(NUMBER, "").trim() }))
+      .filter(({ k, text }) => {
+        const w = words.tokens(text);
+        if (!open) open = k > 0 && w.length > 0 && w.filter((x) => asked.has(x)).length / w.length < 0.85;
+        return open && w.length > 0;
+      })
+      .map((x) => x.text);
+    const have = new Set(words.tokens(printed.join(" ")));
+    const want = words.tokens(p.solution);
+    if (!have.size || !want.length) continue;
+    const shared = [...have].filter((w) => want.some((x) => words.near(x, w))).length;
+    if (shared / Math.min(have.size, want.length) < 0.6) continue;
+    p.solution = printed.join("; ").replace(/\s+/g, " ").trim().slice(0, 1500);
+    p.checked = "file";
+    if (p.kind !== "number" && p.kind !== "choice") p.accept = [...new Set([p.solution, ...(p.accept || [])])].slice(0, 6);
+    n++;
+  }
+  return n;
+}
+
+module.exports = { regionOf, labelsOf, assign, extraLines, apply, pageOf, confirmPrinted };

@@ -160,7 +160,9 @@ function partsSettled(task, result) {
   const got = (result && result.parts) || {};
   return task.parts.every((p) => {
     const r = got[partKey(p)];
-    return r && (r.right || r.own !== undefined || r.ai !== undefined || r.seen);
+    // Settled: right, judged (by the person or the AI), or checked wrong on this Mac. A part
+    // still «to judge» (unsure, or solved on paper and not compared yet) keeps the step open.
+    return r && (r.right || r.own !== undefined || r.ai !== undefined || (r.tries > 0 && !r.seen));
   });
 }
 
@@ -227,7 +229,8 @@ function answerParts(e, taskId, typed, today, { paper = false } = {}) {
     if (judged.empty) continue;
     out[key] = { verdict: judged.verdict, one: Boolean(judged.one) };
     if (judged.verdict === "ask") continue;
-    const now = { tries: old.tries + 1, right: judged.verdict === "right", date: today, at: Date.now(), wrongs: old.wrongs || 0 };
+    // What was typed stays on this Mac (it is never part of a shared file), to show it again.
+    const now = { tries: old.tries + 1, right: judged.verdict === "right", date: today, at: Date.now(), wrongs: old.wrongs || 0, typed: Number.isInteger(typed[key]) ? typed[key] : String(typed[key]).slice(0, 2000) };
     if (judged.verdict === "unsure") now.seen = true;
     if (judged.verdict === "wrong") {
       now.wrongs += 1;

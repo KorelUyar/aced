@@ -53,7 +53,7 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
   const asked = useRef(false);
   const unconfirmed = s.topics.filter((x) => (x.tasks || []).some((k) => k.checked === "none" && k.type !== "paper")).length;
   // 0.7: an exam from 0.6: small steps and exercises with sub-questions, when the person starts it.
-  const upgrade07 = s.topics.filter((x) => x.summary && !(x.summary.bites && x.summary.bites.length)).length + s.topics.filter((x) => Array.isArray(x.tasks) && x.tasks.some((y) => y.type === "paper")).length * 2;
+  const upgrade07 = s.topics.filter((x) => x.summary && !(x.summary.bites && x.summary.bites.length)).length + s.topics.filter((x) => Array.isArray(x.tasks) && (x.tasks.some((y) => y.type === "paper") || (!x.tasks.length && !x.parts07 && x.steps.some((st) => st.kind === "solve")))).length * 2;
   const lacking = s.topics.filter((x) => !x.summary).length + s.topics.filter((x) => x.tasks === undefined && x.steps.some((st) => st.kind === "solve")).length * 2;
 
   const show = (materialId, page) => {
@@ -150,10 +150,10 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
           <p>${t("solutionsShared")}</p>
           <div class="row-start"><button class="btn second" id="confirmTasks" onClick=${() => api.confirmTasks(exam.id).then(app.putExam, (err) => errorCode(err) !== "cancelled" && app.fail(err))}>${t("confirmTasks", unconfirmed)}</button></div>
         </div>`}
-        ${!exam.shared &&
-        !lacking &&
+        ${!lacking &&
         !run &&
         !(exam.missing || s.stale) &&
+        !exam.materials.some((m) => m.missing) &&
         !api.sample &&
         upgrade07 > 0 &&
         html`<div class="plan-note" role="note" id="learn07">
@@ -278,7 +278,7 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
                       ${named && html`<small>${named}</small>`}
                       ${questions && html`<small>${points ? t("pointsOf", points.points, points.max) : t("fromAi")}</small>`}
                       ${gone && html`<small>${t("bookGone")}</small>`}
-                      ${inApp && !gone && !task.done && html`<small>${t("tasksInApp", tasksOf(exam, task).filter((x) => ((exam.taskResults || {})[x.id] || {}).right).length, tasksOf(exam, task).length)}</small>`}
+                      ${inApp && !gone && !task.done && html`<small>${t("tasksInApp", ...inAppCount(exam, tasksOf(exam, task)))}</small>`}
                       ${inApp && task.done && tasksOf(exam, task).every((x) => ((exam.taskResults || {})[x.id] || {}).right) && html`<small>${t("solvedInApp")}</small>`}
                     </button>
                     <span class="min num">${minutes(task.minutes)}</span>
@@ -699,4 +699,22 @@ function Helper({ exam, next, show, talk, ask, close, toSettings }) {
       <button class="btn primary" disabled=${talk.busy || !text.trim()}>${t("helperAsk")}</button>
     </form>
   </section>`;
+}
+
+/** 0.7: right of all in the app, where an exercise with sub-questions counts each part. */
+function inAppCount(exam, list) {
+  const results = exam.taskResults || {};
+  let right = 0;
+  let all = 0;
+  for (const x of list) {
+    const r = results[x.id] || {};
+    if (x.type === "parts" && Array.isArray(x.parts)) {
+      all += x.parts.length;
+      right += x.parts.filter((p) => ((r.parts || {})[p.key] || {}).right).length;
+    } else {
+      all++;
+      if (r.right) right++;
+    }
+  }
+  return [right, all];
 }
