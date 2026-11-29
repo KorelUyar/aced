@@ -66,7 +66,7 @@ app.whenReady().then(async () => {
     }
 
     // ---- the Share dialog
-    await js(`document.querySelector('.tabs.panels button:nth-child(2)').click()`);
+    await js(`document.querySelector('.tabs.panels [data-panel="formulas"]').click()`);
     await until(`!!document.querySelector('.formula')`);
     await js(`window.__share(true)`);
     await until(`!!document.querySelector('.share')`);

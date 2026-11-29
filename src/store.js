@@ -88,6 +88,7 @@ function init({ dir, sample, systemLang = "en" }) {
   if (text !== null) {
     try {
       take(parse(text), systemLang);
+      keepBefore07(dir, text);
       // What could be read at this start is the backup for the next time something goes wrong.
       backup(text);
     } catch {
@@ -97,6 +98,21 @@ function init({ dir, sample, systemLang = "en" }) {
   if (damaged) {
     const found = newestBackup();
     if (found) damaged.backup = found.date;
+  }
+}
+
+// ------------------------------------------------------------ 0.7 (builder B)
+/**
+ * The first start of 0.7 keeps the data file as an earlier version left it, under a name with
+ * the time, next to it ("aced.before-0.7-2026-11-29-17-05-00.json"); never deleted by the app.
+ */
+function keepBefore07(dir, text) {
+  try {
+    if (fs.readdirSync(dir).some((f) => /^aced\.before-0\.7-.*\.json$/.test(f))) return;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    fs.writeFileSync(path.join(dir, `aced.before-0.7-${stamp}.json`), text, { flag: "wx" });
+  } catch {
+    // a copy that cannot be written must not stop the app
   }
 }
 
@@ -468,7 +484,7 @@ function latestSet(exam, kind) {
  */
 function view(exam, today = planner.todayIso()) {
   const plan = planner.buildPlan(exam, today);
-  const { sets, previous, ...rest } = exam;
+  const { sets, previous, cards, ...rest } = exam;
   const final = latestSet(exam, "final");
   const ids = new Set(exam.materials.map((m) => m.id));
   const steps = exam.strategy ? exam.strategy.topics.flatMap((t) => t.steps) : [];
@@ -487,6 +503,8 @@ function view(exam, today = planner.todayIso()) {
       taken: Object.values(sets || {}).filter((x) => x.final && x.result).length,
       result: final && final.result ? { date: final.result.date, points: final.result.points, max: final.result.max, grade: final.result.grade, weak: final.result.weak } : null,
     },
+    // 0.7 (builder B): the deck stays here; the window asks for it when the cards are opened.
+    cards: cards && cards.deck ? { count: cards.deck.length, made: cards.made || null } : null,
     topicSets: Object.fromEntries(
       Object.values(sets || {})
         .filter((x) => !x.final)

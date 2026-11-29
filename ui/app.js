@@ -8,6 +8,7 @@ import { Setup } from "./setup.js";
 import { Questions } from "./final.js";
 import { Settings } from "./settings.js";
 import { Share } from "./share.js";
+import { Cards } from "./cards.js"; // 0.7 (builder B)
 
 const api = window.aced;
 document.title = api.name;
@@ -128,6 +129,7 @@ function App() {
   const home = { name: "home" };
   const toSettings = (from) => () => nav({ name: "settings", id: from.id, from });
   let onPath = false;
+  let onCards = false;
   let view;
   let back = null; // [label, route]
   if (state.damaged) {
@@ -173,6 +175,11 @@ function App() {
     view = html`<${Setup} key=${exam.id} exam=${exam} run=${runs[exam.id]} app=${app} toSettings=${toSettings({ name: "setup", id: exam.id })} />`;
   } else if (route.name === "set" && exam) {
     view = html`<${Questions} key=${exam.id + JSON.stringify(route.what)} exam=${exam} what=${route.what} run=${runs[exam.id]} app=${app} toSettings=${toSettings(route)} />`;
+  } else if (route.name === "cards" && exam && exam.strategy) {
+    // 0.7 (builder B): the cards, in place of the plan.
+    back = [t("exams"), home];
+    onCards = true;
+    view = html`<${Cards} key=${exam.id} exam=${exam} run=${runs[exam.id]} app=${app} toSettings=${toSettings(route)} />`;
   } else if (route.name === "settings") {
     back = [route.from && route.from.id && exam ? exam.name : t("exams"), route.from || home];
     view = html`<${Settings}
@@ -198,10 +205,16 @@ function App() {
       ${back
         ? html`<button class="bar-btn" onClick=${() => nav(back[1])}><${Icon} name="back" /><span>${back[0]}</span></button>`
         : html`<span class="wordmark">${focus ? "" : api.name}</span>`}
-      ${onPath &&
+      ${(onPath || onCards) &&
       html`<nav class="tabs panels" aria-label=${t("panels")}>
         ${PANELS.map(
-          (id) => html`<button aria-pressed=${String(panel === id)} onClick=${() => setPanel(panel === id ? null : id)}>${t("panel_" + id)}</button>`,
+          (id, i) => html`${i === 1 && html`<button id="toCards" aria-pressed=${String(onCards)} onClick=${() => nav(onCards ? { name: "exam", id: exam.id } : { name: "cards", id: exam.id })}>${t("cards")}</button>`}<button
+              data-panel=${id}
+              aria-pressed=${String(!onCards && panel === id)}
+              onClick=${() => (onCards ? (setPanel(id), nav({ name: "exam", id: exam.id })) : setPanel(panel === id ? null : id))}
+            >
+              ${t("panel_" + id)}
+            </button>`,
         )}
       </nav>`}
       ${onPath &&
@@ -213,6 +226,7 @@ function App() {
       ${!focus &&
       route.name !== "settings" &&
       !onPath &&
+      !onCards &&
       html`<button class="bar-btn square" title=${t("settings")} aria-label=${t("settings")} onClick=${() => nav({ name: "settings", id: route.id, from: route })}>
         <${Icon} name="sliders" />
       </button>`}

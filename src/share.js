@@ -15,6 +15,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 const zip = require("./formats/zip");
+const finalExam = require("./exam"); // 0.7 (builder B): the final exam built like a real test
 
 const FORMAT = "aced-exam";
 const VERSION = 1; // what this app writes and reads; a file from a newer Aced says so
@@ -137,7 +138,14 @@ function pack(exam, { chosen = [], appVersion = "", pdfOf, textOf, probeOf, shar
   };
   const formulas = exam.formulas ? exam.formulas.map((g) => ({ ...g, formulas: g.formulas.map((f) => (kept.has(f.material) ? f : { ...f, material: undefined, page: undefined })) })) : null;
   // Questions with what is expected, never with what the person typed or how it was marked.
-  const sets = Object.values(exam.sets || {}).map((set) => ({
+  const sets = Object.values(exam.sets || {}).map((set) => set.v === 2 ? {
+    // 0.7 (builder B): the questions of a final exam built like a real test, with what is expected.
+    ...pick(set, ["key", "final", "variant", "topicIds", "titles", "v", "langs"]),
+    questions: set.questions.map((q) => {
+      const out = finalExam.pack(q);
+      return kept.has(q.material) ? out : { ...out, material: undefined, page: undefined };
+    }),
+  } : ({
     ...pick(set, ["key", "final", "variant", "topicIds", "titles", "stepId", "spare"]),
     questions: set.questions.map((q) => {
       const out = pick(q, ["id", "topicId", "type", "prompt", "unit", "choices", "points", "answer", "value", "values", "tolerance", "correct", "solution", "material", "page"]);
@@ -357,6 +365,26 @@ function cleanSets(sets, topicIds, ids) {
   const out = {};
   for (const set of list(sets, 60)) {
     if (!set || typeof set !== "object" || !id(set.key) || out[set.key]) continue;
+    if (set.v === 2) {
+      // 0.7 (builder B): every question checked field by field (src/exam.js).
+      const questions = list(set.questions, 80).map((q) => finalExam.cleanQuestion(q, topicIds, ids)).filter(Boolean);
+      if (!questions.length || set.final !== true) continue;
+      out[set.key] = {
+        key: set.key,
+        final: true,
+        v: 2,
+        variant: int(set.variant, 0, 1000, 0),
+        langs: list(set.langs, 2).filter((l) => l === "de" || l === "en"),
+        topicIds: list(set.topicIds, 60).filter((t) => topicIds.has(t)),
+        titles: Object.fromEntries(Object.entries(set.titles && typeof set.titles === "object" ? set.titles : {}).filter(([k]) => id(k)).slice(0, 60).map(([k, v]) => [k, str(v, 300)])),
+        stepId: null,
+        spare: {},
+        questions,
+        draft: {},
+        result: null,
+      };
+      continue;
+    }
     const questions = list(set.questions, 60)
       .map((q) => {
         if (!q || typeof q !== "object" || !id(q.id) || !topicIds.has(q.topicId) || !["number", "numbers", "choice", "text"].includes(q.type)) return null;

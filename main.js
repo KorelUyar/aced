@@ -25,6 +25,10 @@ const ai = require("./src/ai");
 const models = require("./src/ai/models");
 const claudeCode = require("./src/ai/claude-code");
 const { origin } = require("./src/address");
+// 0.7 (builder B): cards, and the final exam built like a real test.
+const cardDeck = require("./src/cards");
+const finalExam = require("./src/exam");
+const prompts = require("./src/prompts");
 
 // Settings for the Anthropic SDK that may sit in the environment (another server, extra
 // headers) have no say in this app.
@@ -1390,6 +1394,7 @@ const topicTitle = (exam, topicId, set) => (exam.strategy.topics.find((t) => t.i
 
 /** A set as the window gets it. The answers come along only once it has a result. */
 function shown(exam, set) {
+  if (set.v === 2) return shownExam(exam, set);
   return {
     key: set.key,
     final: set.final,
@@ -1422,7 +1427,7 @@ handle("set:open", async (id, what) => {
     const dropped = new Set(plan.dropped.map((d) => d.topicId));
     const topicIds = strategy.topics.filter((t) => !dropped.has(t.id)).map((t) => t.id);
     const variant = last ? last.variant + 1 : 0;
-    request = { key: `final#${variant}`, final: true, topicIds, count: Math.max(6, Math.min(12, topicIds.length * 2)), variant };
+    request = { key: `final#${variant}`, final: true, topicIds, count: Math.max(6, Math.min(12, topicIds.length * 2)), variant, v: 2 };
   } else {
     const task = taskOf(exam, what && what.stepId);
     if (!task || task.kind !== "quiz") throw coded("unknown");
@@ -1437,6 +1442,7 @@ handle("set:open", async (id, what) => {
   const set = await run(id, "questions", async (signal, say) => {
     await ensureTexts(id, signal, say);
     say({ stage: "questions" });
+    if (request.v === 2) return writeFinal(exam, request, tracked(id, signal));
     return engine.writeQuestions(exam, request, tracked(id, signal));
   });
   const titles = Object.fromEntries(set.topicIds.map((t) => [t, topicTitle(exam, t)]));
@@ -1449,6 +1455,7 @@ handle("set:draft", (id, key, draft) => {
   store.change(id, (e) => {
     const set = e.sets[key];
     if (!set || set.result || !draft || typeof draft !== "object") return;
+    if (set.v === 2) return void (set.draft = finalExam.cleanDraft(set.questions, draft));
     set.draft = Object.fromEntries(set.questions.map((q) => [q.id, draft[q.id]]).filter(([, v]) => (typeof v === "string" && v.length <= 4000) || Number.isInteger(v)));
   });
 });
@@ -1505,11 +1512,12 @@ function settle(e, key, result) {
   }
 }
 
-handle("set:submit", async (id, key, typed) => {
+handle("set:submit", async (id, key, typed, options) => {
   const before = store.exam(id);
   const set = before.sets[key];
   if (!set || set.result || !typed || typeof typed !== "object") throw coded("unknown");
   // Kept first: if marking fails, what was typed is still there.
+  if (set.v === 2) return submitFinal(id, key, typed, Boolean(options && options.self));
   store.change(id, (e) => (e.sets[key].draft = typed));
   const marks = SAMPLE ? require("./src/sample").marks(set, typed) : await run(id, "marks", (signal) => engine.mark(set.questions, typed, tracked(id, signal)));
   store.change(id, (e) => settle(e, key, resultOf(e, set, typed, marks)));
@@ -1530,4 +1538,147 @@ handle("set:overrule", (id, key, questionId) => {
   });
   const after = store.exam(id);
   return { exam: decorate(store.view(after)), set: shown(after, after.sets[key]) };
+});
+
+// ================================================================ 0.7 (builder B)
+// ------------------------------------------------ the final exam, built like a real test
+
+const languagesOf = (exam) => cardDeck.languages(engine.internals.gather(exam).objectives);
+
+/** A new attempt: the earlier attempts are named to the AI, so this one asks about other things. */
+function writeFinal(exam, request, opts) {
+  const earlier = Object.values(exam.sets).filter((x) => x.final && x.v === 2);
+  return finalExam.write(exam, { ...request, earlier }, { engine, ai, SYSTEM: prompts.SYSTEM, languages: cardDeck.languages }, opts);
+}
+
+/** A set of the new kind as the window gets it: without what is expected until it has a result. */
+function shownExam(exam, set) {
+  const points = set.questions.reduce((sum, q) => sum + q.points, 0);
+  return {
+    key: set.key,
+    final: true,
+    v: 2,
+    title: "",
+    attempt: (set.variant || 0) + 1,
+    langs: set.langs || [],
+    mix: finalExam.mixOf(set.questions),
+    points,
+    minutes: Math.max(10, Math.round((points * 1.6) / 5) * 5),
+    questions: set.result ? set.questions : set.questions.map(finalExam.asked),
+    draft: set.draft || {},
+    result: set.result || null,
+    topics: Object.fromEntries([...new Set([...set.topicIds, ...Object.keys((set.result && set.result.topics) || {})])].map((t) => [t, topicTitle(exam, t, set)])),
+    scale: exam.scale,
+    target: exam.target,
+  };
+}
+
+/** Hands in an attempt: choices and numbers marked here, words by the AI (or by the person, offline). */
+async function submitFinal(id, key, typed, self = false) {
+  const set = store.exam(id).sets[key];
+  const clean = finalExam.cleanDraft(set.questions, typed);
+  store.change(id, (e) => (e.sets[key].draft = clean));
+  const exam = store.exam(id);
+  const ask = SAMPLE || self
+    ? null
+    : (req) => run(id, "marks", (signal) => ai.ask({ name: "marks", system: prompts.SYSTEM, maxTokens: 16000, effort: "medium", ...req }, tracked(id, signal)));
+  const { marks } = await finalExam.mark(set.questions, clean, { ask, langs: set.langs || languagesOf(exam) });
+  store.change(id, (e) => settle(e, key, resultOf(e, set, clean, marks)));
+  const after = store.exam(id);
+  return { exam: decorate(store.view(after)), set: shown(after, after.sets[key]) };
+}
+
+/** "Right" or "not right" for an answer the person compares themselves (offline, or the AI was unsure). */
+handle("set:judge", (id, key, questionId, right) => {
+  const exam = store.exam(id);
+  const set = exam.sets[key];
+  const q = set && set.result && set.questions.find((x) => x.id === questionId);
+  if (!q || typeof right !== "boolean") throw coded("unknown");
+  store.change(id, (e) => {
+    const r = e.sets[key].result;
+    const was = r.marks[questionId] || { points: 0, max: q.points };
+    const mark = right ? { points: q.points, max: q.points, note: "", by: "you" } : { points: q.type === "truefalse" && was.points ? was.points : 0, max: q.points, note: was.note || "", by: "you" };
+    settle(e, key, resultOf(e, e.sets[key], r.typed, { ...r.marks, [questionId]: mark }, r.at));
+  });
+  const after = store.exam(id);
+  return { exam: decorate(store.view(after)), set: shown(after, after.sets[key]) };
+});
+
+// ------------------------------------------------ cards
+
+/** The deck of an exam, made from the objectives on this Mac the first time it is asked for. */
+function deckOf(id) {
+  const exam = store.exam(id);
+  if (exam.cards && exam.cards.deck && exam.cards.deck.length) return exam.cards;
+  const deck = cardDeck.localDeck(engine.internals.gather(exam).objectives);
+  return store.change(id, (e) => (e.cards = { deck, made: null, model: "", progress: (e.cards && e.cards.progress) || {}, round: null })).cards;
+}
+
+function cardsView(id) {
+  const exam = store.exam(id);
+  const c = deckOf(id);
+  return {
+    deck: c.deck,
+    made: c.made,
+    progress: c.progress || {},
+    round: c.round ? cardDeck.cleanRound(c.round, new Set(c.deck.map((x) => x.id))) : null,
+    langs: languagesOf(exam) || [],
+    topics: exam.strategy ? exam.strategy.topics.map((t) => ({ id: t.id, title: t.title })) : [],
+    materials: exam.materials.map((m) => ({ id: m.id, title: m.title, offset: m.offset || 0 })),
+  };
+}
+
+handle("cards:get", (id) => cardsView(id));
+
+/** The AI writes the explanations and the terms of the theory. The progress stays. */
+handle("cards:write", async (id) => {
+  if (SAMPLE) throw coded("sampleOnly");
+  await run(id, "cards", async (signal, say) => {
+    await ensureTexts(id, signal, say);
+    say({ stage: "cards" });
+    const deck = await cardDeck.writeCards(store.exam(id), { engine, ai, SYSTEM: prompts.SYSTEM }, tracked(id, signal));
+    store.change(id, (e) => {
+      const old = e.cards || {};
+      const ids = new Set(deck.map((c) => c.id));
+      e.cards = { deck, made: today(), model: ai.config().model || "", progress: Object.fromEntries(Object.entries(old.progress || {}).filter(([k]) => ids.has(k))), round: null };
+    });
+  });
+  return cardsView(id);
+});
+
+/**
+ * Learn: `{ start: topicId | null }` begins a round over the cards of a topic (null: all), the
+ * ones that need it most first; `{ knew: true | false }` answers the card in front, and a missed
+ * card comes back later in the same round. Returns { round, progress }.
+ */
+handle("cards:learn", (id, what) => {
+  const c = deckOf(id);
+  if (!what || typeof what !== "object") throw coded("unknown");
+  store.change(id, (e) => {
+    const deck = e.cards.deck;
+    const progress = e.cards.progress || {};
+    if ("start" in what) {
+      const topic = typeof what.start === "string" ? what.start : null;
+      const pick = deck.filter((x) => !topic || x.topicId === topic);
+      e.cards.round = { ...cardDeck.startRound(cardDeck.order(pick.length ? pick : deck, progress).map((x) => x.id)), topic };
+    } else if (typeof what.knew === "boolean" && e.cards.round && e.cards.round.queue.length) {
+      const now = e.cards.round.queue[0].id;
+      e.cards.progress = { ...progress, [now]: cardDeck.progressAfter(progress[now], what.knew, today()) };
+      e.cards.round = { ...cardDeck.answerRound(e.cards.round, what.knew), topic: e.cards.round.topic };
+    }
+  });
+  const after = store.exam(id).cards;
+  return { round: after.round, progress: after.progress };
+});
+
+/** Type: the term typed for a card, in either language, small typos allowed. Returns { right, exact, term, progress }. */
+handle("cards:check", (id, cardId, typed) => {
+  const c = deckOf(id);
+  const card = typeof cardId === "string" && c.deck.find((x) => x.id === cardId);
+  if (!card || typeof typed !== "string") throw coded("unknown");
+  // Without an explanation the card shows its second language: then only the first one is the answer.
+  const terms = card.def || card.def2 ? [card.term, card.term2] : [card.term];
+  const out = cardDeck.matchTerm(typed.slice(0, 300), terms);
+  store.change(id, (e) => (e.cards.progress = { ...(e.cards.progress || {}), [card.id]: cardDeck.progressAfter((e.cards.progress || {})[card.id], out.right, today()) }));
+  return { ...out, progress: store.exam(id).cards.progress };
 });

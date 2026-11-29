@@ -1037,3 +1037,6 @@ async function help(exam, question, { earlier = [], now = "" } = {}, { onUsage, 
 }
 
 module.exports = { estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };
+
+// ------------------------------------------------------------ 0.7 (builder B): for src/cards.js and src/exam.js
+module.exports.internals = { gather, topicPages, pagesBlock, material, checkExercise, tidy };
