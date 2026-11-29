@@ -3773,3 +3773,16 @@ button.sw-link:active:not(:disabled) {
 .bite .en { color: var(--muted); font-size: 14px; }
 .term { color: var(--ink); font-weight: 600; text-decoration: underline dotted var(--edge); text-underline-offset: 3px; }
 /* ---- end 0.7 (builder A) */
+
+/* ---- 0.7 (builder A): small theory steps */
+.bites { display: grid; gap: 14px; }
+.bites .step-lane .segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.bites .step-lane .segs i { height: 6px; border-radius: 3px; background: var(--rule); }
+.bites .step-lane .segs i.done { background: var(--track); }
+.bites .step-lane .segs i.now { background: var(--track); opacity: 0.45; }
+.bite-check { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.bite-check .q { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink); }
+.bite-check .q .en { color: var(--muted); font-size: 14px; }
+.bite-check .ans-wrap, .bite-check .cmp { grid-column: 1; }
+/* ---- end 0.7 small theory steps */
+.bite-head .page-link { display: inline; padding: 0; height: auto; min-height: 0; border: 0; box-shadow: none; background: none; font: inherit; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); }

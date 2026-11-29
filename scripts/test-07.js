@@ -187,6 +187,32 @@ test(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// ---- small theory steps, and the content language from all of the material
+test(() => {
+  const BITES = require("../src/bites");
+  const engine = require("../src/engine");
+  const P = require("../src/prompts");
+  const raw = [
+    { title: "Regress", title_second: "Recourse", text: "Die Versicherung fordert Geld zurück: Regress.", text_second: "The insurer claims money back: recourse.", terms: [{ term: "Regress", term_second: "recourse" }], book: 1, page: 263, exercises: ["11"], checks: [{ question: "Fachausdruck?", question_second: "Term?", answer: "Regress", accept: ["recourse"], keys: ["Regress|recourse"] }] },
+    { title: "B", title_second: "", text: "Zwei", text_second: "", terms: [], book: 9, page: 1, exercises: [], checks: [{ question: "", answer: "x" }] },
+  ];
+  const c = BITES.clean(raw, { materialOf: (book, page) => (book === 1 ? { material: "m1", page } : null) });
+  same(c.length, 2, "two bites");
+  same([c[0].material, c[0].page, c[0].second, c[0].terms[0].second], ["m1", 263, "The insurer claims money back: recourse.", "recourse"], "page, second language, term pair");
+  ok(c[1].material === undefined && c[1].checks.length === 0, "a page the model was not shown and an empty question are left out");
+  same(BITES.clean([raw[0]], {}), [], "a single bite is no set of steps");
+  const shared = BITES.clean([{ ...c[0], material: "elsewhere" }, { text: 7 }, { text: "ok", checks: "x", terms: [null, { term: 5 }] }, c[1]], { ids: new Set(["m1"]) });
+  ok(shared.length === 3 && shared[0].material === undefined && shared[1].terms.length === 0 && shared[1].checks.length === 0, "from a file: unknown materials and junk fields dropped");
+  const g = (objectives, pages = []) => ({ objectives, sources: [{ data: { pages } }] });
+  const de = "Die Versicherung zahlt den Schaden, wenn der Versicherte nicht grobfahrlässig handelt und die Prämie bezahlt ist. Das ist bei der Haftpflicht nicht anders und auch für die Kasko gilt das.";
+  const en = "The insurance pays for the damage when the insured person is not grossly negligent and the premium is paid. This is the same for liability and it is also true for the comprehensive cover.";
+  same(engine.contentLangs({}, g(en.repeat(6) + "\n" + de.repeat(6))), ["de", "en"], "objectives in English and German: both, German first");
+  same(engine.contentLangs({}, g(en.repeat(2), [de.repeat(30)])), ["de"], "English objectives but a German book: German, counted over all the material");
+  same(engine.contentLangs({ contentLang: "en" }, g(de.repeat(6))), ["en"], "the person's choice wins");
+  ok(/German and English/.test(P.languageLine(["de", "en"])) && /either/.test(P.languageLine(["de", "en"])), "the prompt asks for both languages and accepts either");
+  ok(/not only the first page/.test(P.SYSTEM), "the system rule no longer follows the first page");
+});
+
 app.whenReady().then(async () => {
   for (const fn of tests) {
     try {

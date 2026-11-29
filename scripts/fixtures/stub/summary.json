@@ -1,4 +1,5 @@
 {
+ "bites": [],
  "core": [
   "A quadratic function in vertex form is $f(x) = a(x - h)^2 + k$; its vertex is $(h, k)$.",
   "If $a > 0$ the parabola opens upward, if $a < 0$ downward.",

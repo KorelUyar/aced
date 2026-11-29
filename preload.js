@@ -121,6 +121,7 @@ contextBridge.exposeInMainWorld("aced", {
   checkParts: (id, taskId, typed, paper) => call("task:parts", id, taskId, typed, paper),
   judgePart: (id, taskId, key, right) => call("task:judge", id, taskId, key, right),
   markParts: (id, taskId, typed) => call("task:markParts", id, taskId, typed),
+  checkWords: (typed, want) => call("words:check", typed, want),
   confirmTasks: (id) => call("tasks:confirm", id),
   // A page as a picture (a data URL), for a task that needs its figure or table.
   pagePicture: (id, materialId, page) => call("page:picture", id, materialId, page),

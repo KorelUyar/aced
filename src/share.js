@@ -130,7 +130,7 @@ function pack(exam, { chosen = [], appVersion = "", pdfOf, textOf, probeOf, shar
         ...pick(t, ["id", "title", "share", "why", "skipCost", "objectives", "order"]),
         steps: steps.map((st) => pick(st, ["id", "kind", "material", "from", "to", "chapter", "page", "labels", "minutes", "questions"])),
         // The summary and the book's exercises as tasks: the friend's Aced asks no AI for them.
-        summary: t.summary ? { ...pick(t.summary, ["core", "example", "todo", "model", "made"]), pages: (t.summary.pages || []).filter((p) => kept.has(p.material)) } : undefined,
+        summary: t.summary ? { ...pick(t.summary, ["bites", "langs", "core", "example", "todo", "model", "made"]), pages: (t.summary.pages || []).filter((p) => kept.has(p.material)) } : undefined,
         tasks: t.tasks ? t.tasks.filter((x) => stepIds.has(x.step)).map((x) => pick(x, TASK_FIELDS)) : undefined,
       };
     }),
@@ -233,6 +233,9 @@ function cleanLearning(t, steps, ids) {
     const core = texts(sm.core, 8, 600);
     if (core.length)
       out.summary = {
+        // 0.7: small theory steps and the content languages, every field checked.
+        bites: require("./bites").clean(sm.bites, { ids }),
+        langs: list(sm.langs, 2).filter((l) => l === "de" || l === "en"),
         core,
         example: ex && str(ex.task, 600).trim() && str(ex.result, 300).trim() ? { task: str(ex.task, 600).trim(), steps: texts(ex.steps, 6, 400), result: str(ex.result, 300).trim() } : null,
         todo: texts(sm.todo, 4, 300),

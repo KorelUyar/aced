@@ -7,6 +7,7 @@ import { Rich } from "./rich.js";
 import { Book } from "./book.js";
 import { Problem } from "./claude.js";
 import { Parts } from "./parts.js";
+import { Bites } from "./bites.js";
 
 const api = window.aced;
 export const PANELS = ["book", "formulas"];
@@ -22,6 +23,8 @@ function stepText(step, exam) {
     const reads = topic ? topic.steps.filter((st) => st.kind === "read") : [];
     const first = reads[0];
     const last = reads[reads.length - 1];
+    // 0.7: small theory steps instead of the long summary.
+    if (topic && topic.summary && topic.summary.bites && topic.summary.bites.length) return [t("doLearn"), t("learnBites", topic.summary.bites.length), ""];
     return [t("doSummary"), first && first.material === last.material ? t("insteadOf", pagesText(materialOf(exam, first.material), first.from, last.to)) : t("summaryShort"), ""];
   }
   const m = materialOf(exam, step.material);
@@ -201,6 +204,13 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
                 tick=${tick}
                 busy=${busy}
                 fold=${() => setSummaries((old) => ({ ...old, [topic.id]: false }))}
+                practise=${(labels) => {
+                  const key = (l) => String(l).toLowerCase().replace(/[\s.)]+/g, "");
+                  const st = stage.tasks.find((x) => x.kind === "solve" && (x.step.labels || []).some((l) => labels.some((b) => key(b) === key(l) || key(b).startsWith(key(l)))));
+                  if (!st) return;
+                  show(st.step.material, st.step.page);
+                  if (tasksOf(exam, st).length) setPractice(st);
+                }}
               />`}
               ${!folded &&
               must.length > 0 &&
@@ -450,8 +460,19 @@ function Figure({ exam, task }) {
  * The summary of a topic, at its top: the core of its pages in brief, one worked example, what to
  * do, and where the details are in the book. "Got it" ticks the summary step off.
  */
-function Summary({ exam, topic, task, show, tick, busy, fold }) {
+function Summary({ exam, topic, task, show, tick, busy, fold, practise }) {
   const sm = topic.summary;
+  // 0.7: small theory steps first; the whole summary is one link away, to repeat.
+  const [whole, setWhole] = useState(false);
+  if (sm.bites && sm.bites.length && !whole)
+    return html`<section class="summary-card bites-card" data-summary=${topic.id} aria-label=${t("summaryOf", topic.title)}>
+      <header class="summary-head">
+        <span class="can-label">${t("doLearn")}</span>
+        <small class="muted">${t("learnBites", sm.bites.length)}</small>
+        <button class="mini" aria-label=${t("fold")} title=${t("fold")} onClick=${fold}><${Icon} name="x" size=${12} /></button>
+      </header>
+      <${Bites} exam=${exam} topic=${topic} show=${show} practise=${practise} repeat=${() => setWhole(true)} finish=${() => task && !task.done && tick(task)} done=${!task || task.done} />
+    </section>`;
   const pages = (sm.pages && sm.pages.length ? sm.pages : topic.steps.filter((st) => st.kind === "read").map((st) => ({ material: st.material, from: st.from, to: st.to, what: st.chapter }))).filter((p) => materialOf(exam, p.material));
   return html`<section class="summary-card" data-summary=${topic.id} aria-label=${t("summaryOf", topic.title)}>
     <header class="summary-head">

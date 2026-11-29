@@ -1433,6 +1433,13 @@ handle("task:markParts", async (id, taskId, typed) => {
   return { parts: out, exam: decorate(store.view(exam)) };
 });
 
+/** 0.7: a quick answer in words, compared on this Mac (German or English): "right" or "unsure". */
+handle("words:check", (typed, want) => {
+  const w = want && typeof want === "object" ? want : {};
+  const strs = (v) => (Array.isArray(v) ? v.slice(0, 8).filter((x) => typeof x === "string").map((x) => x.slice(0, 300)) : []);
+  return require("./src/words").match(String(typed ?? "").slice(0, 400), { accept: strs(w.accept), keys: strs(w.keys) });
+});
+
 // ------------------------------------------------ the final exam, and questions on a topic
 
 /** A question as it is asked: without its answer. */

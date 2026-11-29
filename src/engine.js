@@ -353,7 +353,7 @@ async function writeSummary(exam, topicId, { onUsage, onKey, signal } = {}) {
       name: "summary",
       system: P.SYSTEM,
       material: material(g.objectives, pagesBlock(g.sources, selection)),
-      prompt: P.summaryTask({ exam, topic, objectives: topic.objectives.map((i) => s.objectives[i]).filter(Boolean), exercises }),
+      prompt: P.summaryTask({ exam, topic, objectives: topic.objectives.map((i) => s.objectives[i]).filter(Boolean), exercises, langs: contentLangs(exam, g) }),
       schema: P.SUMMARY,
       maxTokens: 8000,
       effort: "medium",
@@ -366,6 +366,9 @@ async function writeSummary(exam, topicId, { onUsage, onKey, signal } = {}) {
   const line = (x, max) => String(x || "").replace(/\s+/g, " ").trim().slice(0, max);
   const ex = raw.example || {};
   return {
+    // 0.7: small theory steps; a page the model was never shown is left out.
+    bites: BITES.clean(raw.bites, { materialOf: (book, page) => (bySource.get(book) && shown(book, page) ? { material: bySource.get(book).m.id, page } : null) }),
+    langs: contentLangs(exam, g),
     core: raw.core.map((x) => line(x, 600)).filter(Boolean).slice(0, 8),
     example: ex.task && ex.result ? { task: line(ex.task, 600), steps: (ex.steps || []).map((x) => line(x, 400)).filter(Boolean).slice(0, 6), result: line(ex.result, 300) } : null,
     todo: raw.todo.map((x) => line(x, 300)).filter(Boolean).slice(0, 4),
@@ -459,7 +462,7 @@ async function writeTasks(exam, topicId, { onUsage, onKey, signal } = {}) {
       name: "tasks",
       system: P.SYSTEM,
       material: material("", pagesBlock(g.sources, selection)),
-      prompt: P.tasksTask({ exercises }),
+      prompt: P.tasksTask({ exercises }) + "\n" + P.languageLine(contentLangs(exam, g)),
       schema: P.TASKS,
       maxTokens: 32000,
       effort: "high",
@@ -519,6 +522,33 @@ async function writeTasks(exam, topicId, { onUsage, onKey, signal } = {}) {
   }
   await bookSolutions(exam, tasks, g, signal);
   return confirmTasks(tasks, { exam, signal, onUsage, onKey });
+}
+
+// ---- 0.7 (builder A): the content language, from all of the material, not its first page.
+const BITES = require("./bites");
+const WORDS = require("./words");
+/**
+ * The languages generated content is written in: ["de"], ["en"], or two shown together
+ * (["de", "en"]) when the learning objectives are written in both (an exam set in two languages).
+ * `exam.contentLang` ("de", "en", "both") overrides it. Counted over chunks of every page.
+ */
+function contentLangs(exam, g = gather(exam)) {
+  if (exam.contentLang === "both") return ["de", "en"];
+  if (exam.contentLang === "de" || exam.contentLang === "en") return [exam.contentLang];
+  const count = (texts) => {
+    const n = { de: 0, en: 0 };
+    for (const text of texts) for (let i = 0; i < text.length && i < 400000; i += 1200) {
+      const l = WORDS.language(text.slice(i, i + 1200));
+      if (l) n[l]++;
+    }
+    return n;
+  };
+  const obj = count([g.objectives || ""]);
+  const objTotal = obj.de + obj.en;
+  if (objTotal >= 2 && obj.de / objTotal >= 0.25 && obj.en / objTotal >= 0.25) return ["de", "en"];
+  const all = count([g.objectives || "", ...g.sources.map((s) => s.data.pages.slice(0, 120).join("\n"))]);
+  if (!all.de && !all.en) return [];
+  return [all.de >= all.en ? "de" : "en"];
 }
 
 // ---- 0.7 (builder A): the book's own solutions for parts tasks, read on this Mac.
@@ -1094,4 +1124,4 @@ async function help(exam, question, { earlier = [], now = "" } = {}, { onUsage, 
   };
 }
 
-module.exports = { estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };
+module.exports = { contentLangs, estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };

@@ -50,7 +50,7 @@ function Compare({ part, state, paper, judge, busy }) {
       ? html`<span class="push">${t("partBackTomorrow")}</span>`
       : v !== "right" &&
         html`<span class="push">
-          <button class="mini-btn" disabled=${busy} onClick=${() => judge(true)}>${t(paper ? "partSame" : "partSameMeaning")}</button>
+          <button class="mini-btn" disabled=${busy} onClick=${() => judge(true)}>${t(paper || part.kind === "number" || part.kind === "choice" ? "partSame" : "partSameMeaning")}</button>
           <button class="mini-btn" disabled=${busy} onClick=${() => judge(false)}>${t("partNotQuite")}</button>
         </span>`}
   </p>`;
