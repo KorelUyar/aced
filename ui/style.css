@@ -3726,10 +3726,11 @@ button.sw-link:active:not(:disabled) {
   background: var(--track-soft, var(--rule));
 }
 
-/* ---- 0.7 (builder A): book exercises with sub-questions, and short theory steps */
+/* ---- 0.7: shared by the step view (builder A) and the final exam (builder B) */
 .task-card { display: grid; gap: 12px; }
 .task-card .seg { justify-self: start; margin-bottom: 0; }
 .case { font-size: 14.5px; line-height: 1.55; color: var(--text); padding: 10px 14px; border-radius: 11px; box-shadow: inset 0 0 0 1px var(--rule); }
+.case ul { margin: 4px 0 0; padding-left: 18px; }
 .case .clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .case-more { justify-self: start; font-size: 13.5px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); }
 .parts { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
@@ -3748,12 +3749,13 @@ button.sw-link:active:not(:disabled) {
 .ans-field { flex: 1; display: flex; align-items: center; gap: 8px; }
 .ans-field.num .ans { max-width: 200px; font-variant-numeric: tabular-nums; }
 .ans-field .unit { color: var(--muted); font-size: 14px; }
-.ans { width: 100%; min-height: 40px; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--edge); font: inherit; font-size: 15px; line-height: 1.45; color: var(--ink); resize: vertical; display: block; }
+.ans { grid-column: 2; width: 100%; min-height: 40px; padding: 9px 12px; border: 0; border-radius: 10px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--edge); font: inherit; font-size: 15px; line-height: 1.45; color: var(--ink); resize: vertical; display: block; }
 .ans:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.ans.blank { color: var(--muted); }
 .ans.lines { min-height: 72px; flex: 1; }
-.ans-wrap.right .ans { box-shadow: inset 0 0 0 1.5px var(--right); }
-.ans-wrap.wrong .ans { box-shadow: inset 0 0 0 1.5px var(--wrong); }
-.ans-wrap.judge .ans { box-shadow: inset 0 0 0 1.5px var(--partly); }
+.ans-wrap.right .ans, .ans.right { box-shadow: inset 0 0 0 1.5px var(--right); }
+.ans-wrap.wrong .ans, .ans.wrong { box-shadow: inset 0 0 0 1.5px var(--wrong); }
+.ans-wrap.judge .ans, .ans.judge { box-shadow: inset 0 0 0 1.5px var(--partly); }
 .part-choices { flex: 1; }
 .cmp { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 11px; border-radius: 10px; font-size: 13.5px; line-height: 1.45; margin: 0; }
 .cmp.right { background: var(--right-soft); color: var(--right); }
@@ -3786,3 +3788,120 @@ button.sw-link:active:not(:disabled) {
 .bite-check .ans-wrap, .bite-check .cmp { grid-column: 1; }
 /* ---- end 0.7 small theory steps */
 .bite-head .page-link { display: inline; padding: 0; height: auto; min-height: 0; border: 0; box-shadow: none; background: none; font: inherit; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); }
+
+/* ================================================================ 0.7 (builder B): cards and the final exam
+   From the approved mocks (c) and (d); the case, part and answer rules above are shared with the step view. */
+/* ---------------------------------------------------------------- (c) cards */
+.cards-page { max-width: 760px; margin: 0 auto; padding: 8px 40px 40px; }
+.cards-top { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-top: 10px; }
+.cards-top h1 { font-size: 26px; }
+.cards-top p { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.cards-lane { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px; margin: 22px 0 18px; font-size: 13.5px; color: var(--muted); }
+.cards-lane b { color: var(--ink); font-weight: 620; }
+.card { position: relative; min-height: 330px; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 34px 44px;
+  border-radius: 20px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--rule), 0 24px 50px -32px rgb(0 0 0 / .55); text-align: center; }
+.card .side-label { position: absolute; left: 20px; top: 16px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.card .src { position: absolute; right: 18px; top: 14px; font-size: 12.5px; color: var(--muted); padding: 3px 9px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--rule); }
+.card .front-term { font-size: 38px; font-weight: 660; font-stretch: 108%; letter-spacing: -0.02em; color: var(--ink); line-height: 1.1; }
+.card .front-hint { font-size: 14px; color: var(--muted); }
+.card .back-term { font-size: 15px; font-weight: 620; color: var(--muted); }
+.card .back-def { font-size: 21px; line-height: 1.45; color: var(--ink); max-width: 36ch; text-wrap: pretty; }
+.card .back-ex { font-size: 14.5px; line-height: 1.5; color: var(--text); max-width: 52ch; padding-top: 12px; box-shadow: inset 0 1px 0 var(--rule); }
+.card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.card-actions .btn { height: 52px; font-size: 16px; border-radius: 14px; }
+.keys { margin-top: 12px; text-align: center; font-size: 12.5px; color: var(--muted); }
+.keys kbd { font: inherit; font-weight: 600; padding: 1px 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); }
+.streak { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--glow); color: var(--track-ink); font-weight: 620; font-size: 13px; }
+.round { margin-top: 22px; padding: 14px 16px; border-radius: 14px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--rule); }
+.round-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--muted); }
+.deck { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { padding: 5px 10px; border-radius: 9px; font-size: 13.5px; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+.chip.known { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--edge); }
+.chip.again { box-shadow: inset 0 0 0 1.5px var(--partly); color: var(--partly); }
+.chip.now { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 600; }
+.typein { display: grid; gap: 10px; width: 100%; max-width: 460px; }
+.typein .field { height: 50px; font-size: 18px; }
+.typein .verdict { justify-content: center; }
+
+/* ---------------------------------------------------------------- (d) the final exam */
+.exam-wrap { display: grid; grid-template-columns: minmax(0, 760px) 240px; gap: 30px; justify-content: center; padding: 8px 40px 60px; }
+.exam-wrap .set-head h1 { font-size: 28px; }
+.mix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.mix span { padding: 4px 9px; border-radius: 8px; font-size: 13px; color: var(--ink); background: var(--field); }
+.q-type { font-weight: 620; color: var(--ink); }
+.question-card .case { margin-top: 12px; }
+.question-card .parts { margin-top: 14px; }
+.match { display: grid; gap: 8px; margin-top: 14px; }
+.match-row { display: grid; grid-template-columns: 1fr 250px; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--rule); font-size: 15px; color: var(--ink); }
+.select { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border-radius: 9px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--edge); font-size: 14.5px; color: var(--muted); }
+.select.chosen { color: var(--ink); }
+.tf { display: flex; gap: 8px; margin-top: 14px; }
+.tf button { height: 38px; padding: 0 18px; border-radius: 10px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
+.tf button[aria-pressed="true"] { background: var(--glow); box-shadow: inset 0 0 0 2px var(--track); }
+.reason { margin-top: 10px; }
+.reason label, .calc label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.calc { display: grid; grid-template-columns: 1fr 260px; gap: 14px; margin-top: 14px; align-items: end; }
+.calc label.result-field { display: flex; margin: 0 0 0; font-size: inherit; font-weight: inherit; color: inherit; }
+.calc .result-field .field { min-width: 0; }
+
+/* additions to the mocks */
+.cards-page .back-to, .exam-wrap .back-to { margin-left: -8px; }
+.cards-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.cards-tools .seg { margin: 0; }
+.topic-pick { width: auto; max-width: 300px; height: 38px; font-size: 14px; }
+.cards-note { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.cards-note p { flex: 1; }
+.card { cursor: default; user-select: none; }
+.card[data-side="front"], .card[data-side="back"] { cursor: pointer; }
+.card .front-term2 { font-size: 19px; color: var(--muted); font-weight: 520; margin-top: -6px; }
+.card .back-def2 { font-size: 16px; line-height: 1.45; color: var(--muted); max-width: 44ch; text-wrap: pretty; }
+.card .back-ex .ex2 { display: block; margin-top: 6px; color: var(--muted); }
+.card.done-card { min-height: 240px; }
+.card-actions.one { grid-template-columns: 1fr; }
+.typein .field.right { box-shadow: inset 0 0 0 1.5px var(--right); }
+.typein .field.wrong { box-shadow: inset 0 0 0 1.5px var(--wrong); }
+.typein .verdict.right { color: var(--right); }
+.typein .verdict.wrong { color: var(--wrong); }
+.two { display: inline; }
+.two .one { display: block; }
+.two .second { display: block; margin-top: 3px; font-size: .9em; color: var(--muted); }
+.q-prompt .two .second, .case .two .second { margin-top: 6px; }
+.choice .two { text-align: left; }
+.match-row > .two .second { font-size: 13.5px; }
+.select { appearance: none; -webkit-appearance: none; width: 100%; border: 0; font: inherit; font-size: 14.5px; color: var(--muted); }
+.select.chosen { color: var(--ink); }
+.short { margin-top: 14px; }
+.exam-wrap .ans { grid-column: auto; }
+.part .ans, .part .result-field, .part .cmp { grid-column: 2; }
+.reason .ans { min-height: 42px; }
+.rail a { display: contents; color: inherit; text-decoration: none; }
+.rail li { cursor: pointer; }
+.rail small { display: block; margin-top: 10px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.exam-wrap .question-card .q-prompt { font-size: 16px; }
+.exam-wrap .part .q { font-size: 15px; }
+.exam-wrap .pts { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.exam-wrap .opts { display: grid; gap: 8px; margin-top: 14px; }
+.exam-wrap .cmp { margin-top: 10px; display: grid; gap: 4px; }
+.exam-wrap .cmp .cmp-line { display: inline-flex; align-items: center; gap: 6px; }
+.exam-wrap .cmp .note { color: var(--text); }
+.exam-wrap .cmp .push { margin-left: 0; }
+.exam-wrap .cmp .unconfirmed { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.exam-wrap .pairs-key { margin: 4px 0 0; padding-left: 18px; }
+.exam-wrap .second-inline { color: var(--muted); }
+.exam-wrap .solution { margin-top: 4px; }
+@media (max-width: 1100px) { .exam-wrap { grid-template-columns: minmax(0, 1fr); } .rail { display: none; } }
+
+/* the side list of the exam (mock d), and fixes after the first pictures */
+.rail { position: sticky; top: 8px; align-self: start; margin-top: 128px; padding: 14px 14px 12px; border-radius: 14px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--rule); }
+.rail h3 { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.rail ol { list-style: none; padding: 0; margin-top: 8px; display: grid; gap: 2px; }
+.rail li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 5px 4px; border-radius: 8px; font-size: 13.5px; color: var(--ink); }
+.rail li .n { font-weight: 640; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rail li .p { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rail li.on { background: var(--field); }
+.rail li.done .n { color: var(--ink); }
+.rail .total { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 10px; box-shadow: inset 0 1px 0 var(--rule); font-size: 13.5px; color: var(--muted); }
+.rail .total b { color: var(--ink); }
+.cards-tools select.field.topic-pick { width: auto; min-width: 180px; max-width: 300px; height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+.part .q .pts, .q-prompt .pts { margin-left: 6px; }
+.two .one .pts { display: inline; }

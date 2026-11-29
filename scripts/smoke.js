@@ -312,7 +312,7 @@ app.whenReady().then(async () => {
       // All its tasks right: the step ticks itself, and the finished topic folds up.
       await until(`document.querySelector('.stage.done .count')?.textContent === '2/2'`);
       // The formula sheet: every formula with a link to its page, which moves the book.
-      await click(".tabs.panels button:nth-child(2)");
+      await click('.tabs.panels [data-panel="formulas"]'); // 0.7: the Cards tab stands between Book and Formulas
       await until(`!!document.querySelector('.formula .katex')`);
       await click(".formula .page-ref");
       await until(`!!document.querySelector('.book')`);
@@ -352,40 +352,45 @@ app.whenReady().then(async () => {
       assert.throws(() => execSync("pgrep -f claude-stub.sh", { stdio: "pipe" }), "the cancelled Claude Code process is gone");
       signInState("ok");
 
-      // ---- the final exam: results only
+      // ---- the final exam (0.7): built like a test; numbers and verdicts marked here, words by the model
       await click("#finalStart");
       await until(`document.querySelectorAll('.question-card').length === 4`, 30000);
       const set = Object.values(exam().sets).find((x) => x.final);
+      assert.equal(set.v, 2, "a new final exam is built like a real test");
+      assert.deepEqual(set.questions.map((q) => q.kind), ["calc", "truefalse", "short", "case", "case"], "a calculation, true or false, a short answer and a case with two parts");
       assert.ok(!JSON.stringify(await js(`window.aced.openSet(${JSON.stringify(e.id)}, { kind: 'final' })`)).includes("solution"), "the answers are not handed to the page before the exam is handed in");
-      await type(`[data-question="${set.questions[0].id}"] input`, "pH = 3,0");
+      const [qCalc, qTf, qShort, qA, qB] = set.questions;
+      await type(`[data-question="${qCalc.id}"] .result-field input`, "pH = 3,0");
       await sleep(700);
-      assert.equal(exam().sets[set.key].draft[set.questions[0].id], "pH = 3,0", "what is typed is kept at once");
+      assert.equal(exam().sets[set.key].draft[qCalc.id], "pH = 3,0", "what is typed is kept at once");
       await click("#handIn");
-      await until(`/3 questions have no result/.test(document.querySelector('.set-foot .hint')?.textContent || '')`);
-      await click(`[data-question="${set.questions[1].id}"] .choice:nth-child(2)`); // wrong on purpose
-      await type(`[data-question="${set.questions[2].id}"] input`, "Salz");
-      await type(`[data-question="${set.questions[3].id}"] input`, "8 und 6");
-      // Marking the one result that is not a number fails: the error stays, and so does what was typed.
+      await until(`/4 questions have no result/.test(document.querySelector('.set-foot .hint')?.textContent || '')`);
+      await click(`[data-question="${qTf.id}"] .tf button:nth-child(1)`); // wrong on purpose
+      await type(`[data-question="${qShort.id}"] textarea`, "Salz");
+      await type(`[data-question="${qA.id}"] input`, "7");
+      await type(`[data-question="${qB.id}"] textarea`, "Neutralisation");
+      // Marking the one answer in words fails: the error stays, and so does what was typed.
       signInState("stale");
       await click("#handIn");
       await until(`!!document.querySelector('.set-foot .cc-state')`, 30000);
-      assert.equal(await js(`document.querySelector('[data-question="${set.questions[2].id}"] input').value`), "Salz");
+      assert.ok(await has("#selfCheck"), "the person may compare the answers in words themselves instead");
+      assert.equal(await js(`document.querySelector('[data-question="${qShort.id}"] textarea').value`), "Salz");
       assert.equal(exam().sets[set.key].result, null);
       await click(".set-foot #ccSignIn");
       await until(`!!document.querySelector('.result-head')`, 40000); // signed in again: handed in by itself
       const result = exam().sets[set.key].result;
-      assert.deepEqual(set.questions.map((q) => result.marks[q.id].points), [2, 0, 2, 1], "a right number in another notation earns all its points; the text result was marked by the model");
-      assert.deepEqual([result.points, result.max, result.weak], [5, 7, ["t1"]]);
+      assert.deepEqual(set.questions.map((q) => result.marks[q.id].points), [2, 0, 2, 1, 1], "a right number in another notation earns all its points; the answer in words was marked by the model");
+      assert.deepEqual([result.points, result.max, result.weak], [6, 8, ["t1"]]);
       assert.equal(await js(`document.activeElement === document.querySelector('.set-head h1')`), true, "the keyboard is on the result");
       assert.match(await text(".result-topics"), /back on your list/);
       await click("#toPlan");
       await until(`!!document.querySelector('.stage.again')`);
       assert.match(await text(".stage.again"), /Again: Säuren und pH-Wert/);
-      assert.match(await text(".stage.final"), /5 of 7 points/);
+      assert.match(await text(".stage.final"), /6 of 8 points/);
       // "My result was right": one click overrules a mark; points, grade and list follow.
       await click("#finalSee");
       await click(".question-card.wrong .overrule");
-      await until(`/7 of 7 points/.test(document.querySelector('.result-line')?.textContent || '')`);
+      await until(`/8 of 8 points/.test(document.querySelector('.result-line')?.textContent || '')`);
       assert.deepEqual([exam().sets[set.key].result.weak, exam().again.length], [[], 0], "the topic is no longer weak and leaves the list");
       await click("#toPlan");
       await until(`!!document.querySelector('.path .step') && !document.querySelector('.stage.again')`);
@@ -397,8 +402,8 @@ app.whenReady().then(async () => {
       await until(`!!document.querySelector('.path .step')`, 40000);
       await until(`/New plan/.test(document.querySelector('.toast')?.textContent || '')`);
       assert.ok(await has(".toast-btn"), "what became of the ticks is said, with the way back");
-      assert.deepEqual([Object.keys(exam().done).length, exam().sets[set.key].result.points, Boolean(exam().previous)], [ticksBefore, 7, true], "ticks and the exam result are still there, and the earlier plan is kept");
-      assert.match(await text(".stage.final"), /7 of 7 points/);
+      assert.deepEqual([Object.keys(exam().done).length, exam().sets[set.key].result.points, Boolean(exam().previous)], [ticksBefore, 8, true], "ticks and the exam result are still there, and the earlier plan is kept");
+      assert.match(await text(".stage.final"), /8 of 8 points/);
       await click("#toSetup");
       await click("#undoPlan");
       await until(`!document.querySelector('#undoNote')`);
@@ -472,7 +477,7 @@ app.whenReady().then(async () => {
       assert.ok(await has(".stage.folded"), "a finished topic is folded away");
       assert.ok(await has(".day-end"), "one line shows where today is done");
       assert.ok(await has(".stage.current .own-formulas .katex"), "formulas are drawn");
-      await click(".tabs.panels button:nth-child(2)");
+      await click('.tabs.panels [data-panel="formulas"]'); // 0.7: the Cards tab stands between Book and Formulas
       await until(`document.querySelectorAll('.formula').length === 5`);
       // The final exam of the sample: numbers in several notations, one wrong result.
       await click("#finalStart");

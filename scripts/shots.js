@@ -83,7 +83,7 @@ app.whenReady().then(async () => {
       await until(`document.querySelector('.book-page')?.dataset.state === 'shown'`, 120000);
       await sleep(600);
       await shot("exam");
-      await click(".tabs.panels button:nth-child(2)");
+      await click('.tabs.panels [data-panel="formulas"]');
       await until(`!!document.querySelector('.formula')`, 300000);
       await shot("formulas");
       await click(".tabs.panels button:nth-child(1)");
@@ -107,7 +107,7 @@ app.whenReady().then(async () => {
       await shot("home");
       await click(".exam-card");
       await until(`!!document.querySelector('.path .step')`);
-      await click(".tabs.panels button:nth-child(2)");
+      await click('.tabs.panels [data-panel="formulas"]');
       await until(`!!document.querySelector('.formula')`);
       await shot("plan");
       await click("#finalStart");

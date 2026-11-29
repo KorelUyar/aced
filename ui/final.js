@@ -6,6 +6,7 @@ import { html, useState, useEffect, useRef, Icon, RunNote, grade } from "./bits.
 import { t, errorCode } from "./i18n.js";
 import { Rich } from "./rich.js";
 import { Problem } from "./claude.js";
+import { ExamSet } from "./exam.js"; // 0.7 (builder B): the final exam built like a real test
 
 const api = window.aced;
 
@@ -94,6 +95,7 @@ export function Questions({ exam, what, run, app, toSettings }) {
     </main>`;
   }
 
+  if (set.v === 2) return html`<${ExamSet} key=${set.key} exam=${exam} set=${set} setSet=${setSet} run=${run} app=${app} toPlan=${toPlan} toSettings=${toSettings} another=${() => open({ another: true })} />`;
   const title = set.final ? t("finalExam") : t("questionsOn", set.title);
   // "My result was right": one click puts a mark right, and the points and the list follow.
   const overrule = (questionId) =>

@@ -130,7 +130,14 @@ contextBridge.exposeInMainWorld("aced", {
   taskUndo: (id, taskId) => call("task:undo", id, taskId),
   openSet: (id, what) => call("set:open", id, what),
   saveDraft: (id, key, draft) => call("set:draft", id, key, draft),
-  submitSet: (id, key, typed) => call("set:submit", id, key, typed),
+  submitSet: (id, key, typed, options) => call("set:submit", id, key, typed, options),
   overrule: (id, key, questionId) => call("set:overrule", id, key, questionId),
   undoStrategy: (id) => call("strategy:undo", id),
+
+  // 0.7 (builder B): the cards, and "right" / "not right" for an answer the person compares themselves.
+  cards: (id) => call("cards:get", id),
+  writeCards: (id) => call("cards:write", id),
+  learnCards: (id, what) => call("cards:learn", id, what),
+  checkCard: (id, cardId, typed) => call("cards:check", id, cardId, typed),
+  judge: (id, key, questionId, right) => call("set:judge", id, key, questionId, right),
 });

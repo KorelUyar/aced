@@ -15,7 +15,7 @@
 // - a PDF with a password, a file that is no PDF, a PDF cut off in the middle, a missing file
 // Every PDF in the folder given is tried as well (first page, a jump, scrolling, zoom).
 // `--shots` saves a picture of the panel for each book.
-const { app } = require("electron");
+const { app, screen } = require("electron");
 const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
@@ -404,7 +404,10 @@ const note = (text) => (lines.push(text), console.log(text));
 app.whenReady().then(async () => {
   const win = await window;
   const SCALE = 2; // a Retina screen
-  win.setContentSize(680 * SCALE, 800 * SCALE);
+  // Made with the page zoom on top of the screen this Mac has: on a Retina screen the zoom is 1.
+  const BASE = screen.getPrimaryDisplay().scaleFactor || 1;
+  const ZOOM = SCALE / BASE;
+  win.setContentSize(Math.round(680 * ZOOM), Math.round(800 * ZOOM));
   const errors = [];
   // (the missing file further down is meant to fail to load)
   win.webContents.on("console-message", (e) => e.level === "error" && /book|pdf/i.test(e.message + e.sourceId) && !/Failed to load resource/.test(e.message) && errors.push(e.message));
@@ -426,7 +429,7 @@ app.whenReady().then(async () => {
   }, 300000).unref();
 
   await new Promise((done) => (win.webContents.isLoading() ? win.webContents.once("did-finish-load", done) : done()));
-  win.webContents.setZoomFactor(SCALE);
+  win.webContents.setZoomFactor(ZOOM);
   await js(`(${pageSide})()`);
 
   // Books go into the library once the app has swept it (it removes what no exam uses when it starts).
@@ -453,7 +456,7 @@ app.whenReady().then(async () => {
     if (!shots) return;
     fs.mkdirSync(shots, { recursive: true });
     const { rect } = await facts();
-    const area = { x: Math.round(rect.x * SCALE), y: Math.round(rect.y * SCALE), width: Math.round(rect.width * SCALE), height: Math.round(rect.height * SCALE) };
+    const area = { x: Math.round(rect.x * ZOOM), y: Math.round(rect.y * ZOOM), width: Math.round(rect.width * ZOOM), height: Math.round(rect.height * ZOOM) };
     await win.webContents.capturePage(area, { stayHidden: true });
     await sleep(300);
     fs.writeFileSync(path.join(shots, `${name}.png`), (await win.webContents.capturePage(area, { stayHidden: true })).toPNG());
@@ -645,12 +648,12 @@ app.whenReady().then(async () => {
     await call("jump", 1);
 
     // another screen: sharper or coarser pictures
-    win.webContents.setZoomFactor(1);
+    win.webContents.setZoomFactor(1 / BASE);
     await sleep(600);
     await call("settled");
     seen = await call("look", 1);
     check(seen && Math.abs(seen.width - (await call("sizeOf", 1))[0]) <= 2, "on a coarser screen the pictures are drawn anew", seen && seen.width);
-    win.webContents.setZoomFactor(SCALE);
+    win.webContents.setZoomFactor(ZOOM);
     await sleep(600);
     await call("settled");
     await call("click", `.leaf[data-page="1"]`);

@@ -70,6 +70,10 @@ function keepOld(text, saved) {
   const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
   const copy = file.replace(/\.json$/, `.before-${DATA_FORMAT}.${stamp}.json`);
   try {
+    // Started again before anything was saved: the same old file is not copied a second time.
+    const dir = path.dirname(file);
+    const same = fs.readdirSync(dir).find((f) => f.startsWith(`aced.before-${DATA_FORMAT}.`) && f.endsWith(".json") && fs.readFileSync(path.join(dir, f), "utf8") === text);
+    if (same) return path.join(dir, same);
     if (!fs.existsSync(copy)) fs.writeFileSync(copy, text, { flag: "wx" });
     return copy;
   } catch {
@@ -490,7 +494,7 @@ function latestSet(exam, kind) {
  */
 function view(exam, today = planner.todayIso()) {
   const plan = planner.buildPlan(exam, today);
-  const { sets, previous, ...rest } = exam;
+  const { sets, previous, cards, ...rest } = exam;
   const final = latestSet(exam, "final");
   const ids = new Set(exam.materials.map((m) => m.id));
   const steps = exam.strategy ? exam.strategy.topics.flatMap((t) => t.steps) : [];
@@ -509,6 +513,8 @@ function view(exam, today = planner.todayIso()) {
       taken: Object.values(sets || {}).filter((x) => x.final && x.result).length,
       result: final && final.result ? { date: final.result.date, points: final.result.points, max: final.result.max, grade: final.result.grade, weak: final.result.weak } : null,
     },
+    // 0.7 (builder B): the deck stays here; the window asks for it when the cards are opened.
+    cards: cards && cards.deck ? { count: cards.deck.length, made: cards.made || null } : null,
     topicSets: Object.fromEntries(
       Object.values(sets || {})
         .filter((x) => !x.final)
