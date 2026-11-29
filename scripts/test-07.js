@@ -164,6 +164,29 @@ test(async () => {
   same(SOL.pageOf(["nichts davon", "Versicherung Regress Prämie Haftpflicht Kasko"], { prompt: "", parts: [{ prompt: "Versicherung Regress Haftpflicht" }, { prompt: "Prämie Kasko" }] }), 2, "the page of a solutions file with the exercise's words");
 });
 
+// ---- a 0.6 data file: copied once with the date before the new format is written, nothing lost
+test(() => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const store = require("../src/store");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aced-07-store-"));
+  const old = { settings: { lang: "de", langFrom: "choice" }, exams: [{ id: "e1", name: "Versicherungen", date: "2026-12-01", time: { mode: "perDay", minutes: 60 }, scale: "ch", target: 5, pace: "efficient", materials: [], done: { "t1/r0": { date: "2026-11-20", minutes: 30 } }, taskResults: { "t1/s0/1": { tries: 2, right: true } }, strategy: { topics: [], objectives: [] } }] };
+  const text = JSON.stringify(old);
+  fs.writeFileSync(path.join(dir, "aced.json"), text);
+  store.init({ dir, sample: false, systemLang: "en" });
+  const copies = () => fs.readdirSync(dir).filter((f) => /^aced\.before-7\..+\.json$/.test(f));
+  same(copies().length, 1, "one dated copy of the 0.6 file next to it");
+  same(fs.readFileSync(path.join(dir, copies()[0]), "utf8"), text, "the copy is the old file, byte for byte");
+  const e = store.exam("e1");
+  ok(e && e.done["t1/r0"] && e.taskResults["t1/s0/1"].right, "the 0.6 exam opens with its progress");
+  store.change("e1", (x) => (x.name = "Versicherungen 2"));
+  same(JSON.parse(fs.readFileSync(path.join(dir, "aced.json"), "utf8")).format, 7, "written in the new format");
+  store.init({ dir, sample: false, systemLang: "en" });
+  same(copies().length, 1, "a file in the new format is not copied again");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 app.whenReady().then(async () => {
   for (const fn of tests) {
     try {

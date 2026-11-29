@@ -57,7 +57,26 @@ function take(saved, systemLang) {
   // whether English was picked or just never changed; German could only have been picked.
   if (!settings.langFrom) settings.langFrom = settings.lang === "de" ? "choice" : "system";
   if (settings.langFrom === "system") settings.lang = systemLang;
-  data = { settings, exams: saved.exams.map(upgrade) };
+  data = { settings, exams: saved.exams.map(upgrade), format: DATA_FORMAT };
+}
+
+// ---- 0.7 (builder A): the data file's format. Before a file from an earlier Aced is first
+// written in the new format, it is copied once next to itself with the date and time in its
+// name (aced.before-7.2026-11-29T15-04-05.json). That copy is never rotated or deleted.
+const DATA_FORMAT = 7;
+let frozen = false; // the old file could not be copied: nothing is written over it
+function keepOld(text, saved) {
+  if (!file || (Number(saved.format) || 0) >= DATA_FORMAT) return null;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
+  const copy = file.replace(/\.json$/, `.before-${DATA_FORMAT}.${stamp}.json`);
+  try {
+    if (!fs.existsSync(copy)) fs.writeFileSync(copy, text, { flag: "wx" });
+    return copy;
+  } catch {
+    // Without its copy the old file is not upgraded: nothing is written until it can be.
+    frozen = true;
+    return null;
+  }
 }
 
 /** An exam written by an earlier version, with what this version expects. Nothing is thrown away. */
@@ -73,6 +92,7 @@ function upgrade(exam) {
 
 function init({ dir, sample, systemLang = "en" }) {
   damaged = null;
+  frozen = false;
   if (sample) {
     data = { settings: { ...structuredClone(DEFAULT_SETTINGS), langFrom: "system", lang: systemLang }, exams: require("./sample").exams(systemLang).map(upgrade) };
     return;
@@ -87,7 +107,9 @@ function init({ dir, sample, systemLang = "en" }) {
   }
   if (text !== null) {
     try {
-      take(parse(text), systemLang);
+      const saved = parse(text);
+      keepOld(text, saved);
+      take(saved, systemLang);
       // What could be read at this start is the backup for the next time something goes wrong.
       backup(text);
     } catch {
@@ -119,7 +141,7 @@ function recover(how, systemLang = "en") {
 }
 
 function save() {
-  if (!file || damaged) return;
+  if (!file || damaged || frozen) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // Written beside the file and flushed, then moved over it: a crash leaves the old file or the new one, never half of one.
   const tmp = file + ".tmp";
