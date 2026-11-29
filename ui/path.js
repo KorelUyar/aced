@@ -52,6 +52,8 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
   const grid = useRef(null);
   const asked = useRef(false);
   const unconfirmed = s.topics.filter((x) => (x.tasks || []).some((k) => k.checked === "none" && k.type !== "paper")).length;
+  // 0.7: an exam from 0.6: small steps and exercises with sub-questions, when the person starts it.
+  const upgrade07 = s.topics.filter((x) => x.summary && !(x.summary.bites && x.summary.bites.length)).length + s.topics.filter((x) => Array.isArray(x.tasks) && x.tasks.some((y) => y.type === "paper")).length * 2;
   const lacking = s.topics.filter((x) => !x.summary).length + s.topics.filter((x) => x.tasks === undefined && x.steps.some((st) => st.kind === "solve")).length * 2;
 
   const show = (materialId, page) => {
@@ -147,6 +149,16 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
         html`<div class="plan-note" role="note">
           <p>${t("solutionsShared")}</p>
           <div class="row-start"><button class="btn second" id="confirmTasks" onClick=${() => api.confirmTasks(exam.id).then(app.putExam, (err) => errorCode(err) !== "cancelled" && app.fail(err))}>${t("confirmTasks", unconfirmed)}</button></div>
+        </div>`}
+        ${!exam.shared &&
+        !lacking &&
+        !run &&
+        !(exam.missing || s.stale) &&
+        !api.sample &&
+        upgrade07 > 0 &&
+        html`<div class="plan-note" role="note" id="learn07">
+          <p>${t("learn07Note", upgrade07)}</p>
+          <div class="row-start"><button class="btn second" id="learn07Go" onClick=${() => api.learn07(exam.id).then(app.putExam, (err) => errorCode(err) !== "cancelled" && app.fail(err))}>${t("learn07Go")}</button></div>
         </div>`}
         ${exam.shared &&
         lacking > 0 &&

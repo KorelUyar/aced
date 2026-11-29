@@ -111,6 +111,8 @@ contextBridge.exposeInMainWorld("aced", {
   formulas: (id) => call("formulas", id),
   // The summary of every topic that has none yet (an exam made before Aced 0.6, or a shared one).
   summaries: (id) => call("summaries", id),
+  // 0.7: small learning steps and exercises with sub-questions for an exam from 0.6.
+  learn07: (id) => call("learn07", id),
   help: (id, question, context) => call("help", id, question, context),
   taskDone: (id, taskId) => call("task:done", id, taskId),
   // A result typed for one of the book's exercises in the app: { right, exam }.

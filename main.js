@@ -1239,6 +1239,55 @@ async function summarise(id, signal, say) {
   }
 }
 
+// ---- 0.7 (builder A): an exam from 0.6 gets the new structure when the person starts it.
+/** Topics whose summary has no small steps yet, and topics whose exercises include ones answered in words. */
+function learning07(exam) {
+  const topics = exam.strategy ? exam.strategy.topics : [];
+  const bites = topics.filter((t) => t.summary && !(t.summary.bites && t.summary.bites.length)).map((t) => t.id);
+  const parts = topics.filter((t) => Array.isArray(t.tasks) && t.tasks.some((x) => x.type === "paper")).map((t) => t.id);
+  return { bites, parts, calls: bites.length + parts.length * 2 };
+}
+handle("learn07", async (id) => {
+  const exam = store.exam(id);
+  if (!exam.strategy) throw coded("unknown");
+  const todo = learning07(exam);
+  if (!todo.calls) return view(id);
+  await run(id, "summaries", async (signal, say) => {
+    await ensureTexts(id, signal, say);
+    let done = 0;
+    for (const topicId of todo.bites) {
+      say({ stage: "summaries", done: done++, total: todo.bites.length });
+      try {
+        const summary = await engine.writeSummary(store.exam(id), topicId, tracked(id, signal));
+        // The new summary replaces the old one only when it has its small steps; progress stays.
+        if (summary.bites.length)
+          store.change(id, (e) => {
+            const topic = e.strategy && e.strategy.topics.find((t) => t.id === topicId);
+            if (topic) topic.summary = { ...summary, made: today() };
+          });
+      } catch (err) {
+        if (err.code === "cancelled") throw err;
+      }
+    }
+    done = 0;
+    for (const topicId of todo.parts) {
+      say({ stage: "tasks", done: done++, total: todo.parts.length });
+      try {
+        const list = await engine.writeTasks(store.exam(id), topicId, tracked(id, signal));
+        // Results are kept by the task's id (its step and label): what was solved stays solved.
+        if (list.length)
+          store.change(id, (e) => {
+            const topic = e.strategy && e.strategy.topics.find((t) => t.id === topicId);
+            if (topic) topic.tasks = list;
+          });
+      } catch (err) {
+        if (err.code === "cancelled") throw err;
+      }
+    }
+  });
+  return view(id);
+});
+
 /** Summaries for an exam that has none yet: one made before Aced 0.6, or a shared one. */
 handle("summaries", async (id) => {
   const exam = store.exam(id);
