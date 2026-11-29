@@ -30,6 +30,23 @@ answers around it were written by Claude Opus 5.5 through Claude Code in a real 
 
 ## What it does
 
+New in 0.7:
+
+- **Small steps.** A topic starts with short pieces of theory, each a few sentences with its
+  terms marked and a quick question, then the book's exercises that practise it. An exam made
+  with 0.6 gets them with «Prepare small steps»; before the first start of 0.7, Aced keeps a
+  dated copy of the 0.6 data file next to it.
+- **Exercises with sub-questions.** An exercise with a), b) 1), 2) gets one answer per part,
+  typed or marked as solved on paper, and each part is checked on its own. A wrong part comes
+  back alone, the next day.
+- **The book's own solutions.** Solutions hidden behind «Lösung anzeigen» in an e-book, and a
+  separate solutions PDF, are read and used to check your answers.
+- **German and English.** When your exam is in both languages, what the AI writes comes in
+  both, and an answer counts in either.
+- **Cards.** The terms of your learning objectives as cards, like Quizlet: Flip, Learn, Type.
+- **A final exam that is new every time.** Mixed questions (choices, true or false, matching,
+  calculations, short answers), drawn anew on every attempt.
+
 - **One screen per exam.** How much of the plan is done, as a large number. Under it the plan
   as one checklist, topic by topic: what you need to be able to do, then the steps ("Read
   p. 255–256", "Solve p. 257: 3, 4, 7"). The next step is marked, a line shows where you are
@@ -119,7 +136,7 @@ answers around it were written by Claude Opus 5.5 through Claude Code in a real 
   way.
 
 The interface is English or German; on a first start it follows your Mac. What the AI writes
-follows the language of your material.
+follows the language of your material, or comes in German and English when the exam is in both.
 
 ## Your data and the AI
 
