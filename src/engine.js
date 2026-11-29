@@ -517,14 +517,57 @@ async function writeTasks(exam, topicId, { onUsage, onKey, signal } = {}) {
       if (err.code === "cancelled") throw err;
     }
   }
+  await bookSolutions(exam, tasks, g, signal);
   return confirmTasks(tasks, { exam, signal, onUsage, onKey });
+}
+
+// ---- 0.7 (builder A): the book's own solutions for parts tasks, read on this Mac.
+const SOL = require("./solutions");
+const SOLUTIONS_NAME = /l(ö|oe)sung|solution|answer key/i;
+/**
+ * For each "parts" task: the solutions behind «Lösung anzeigen» on its page (and the next, where
+ * it runs on), else a solutions file (a PDF whose name says so, with the same exercise), matched
+ * to the sub-questions by position. Found ones are "book" or "file"; the rest stay the AI's.
+ */
+async function bookSolutions(exam, tasks, g, signal) {
+  const pdfOf = (m) => (m && !m.missing && files.pdfPath(m.hash)) || null;
+  const solFiles = exam.materials.filter((m) => SOLUTIONS_NAME.test(m.title || m.name || "") && pdfOf(m));
+  for (const x of tasks.filter((t) => t.type === "parts")) {
+    const m = exam.materials.find((y) => y.id === x.material);
+    const file = pdfOf(m);
+    try {
+      let bookRows = [];
+      if (file) {
+        for (const n of [x.page, x.page + 1]) {
+          if (n > (m.pages || 1e9)) break;
+          const got = await files.pdfSolutions(file, n, signal);
+          if (n === x.page) bookRows = got.rows;
+          const region = SOL.regionOf(got.rows, n === x.page ? x.label : "");
+          if (!region || (n === x.page && !region.found)) continue;
+          if (got.hidden.length) SOL.apply(x, SOL.assign(region, got.hidden, got.rows), "book");
+          if (n > x.page && !region.found) break;
+        }
+      }
+      for (const sm of solFiles) {
+        if (x.parts.every((p) => p.checked !== "none")) break;
+        const src = g.sources.find((s) => s.m.id === sm.id);
+        const at = src ? SOL.pageOf(src.data.pages, x) : 0;
+        if (!at) continue;
+        const got = await files.pdfSolutions(pdfOf(sm), at, signal);
+        const region = SOL.regionOf(got.rows, x.label);
+        if (region) SOL.apply(x, SOL.assign(region, SOL.extraLines(got.rows, bookRows), got.rows), "file");
+      }
+    } catch (err) {
+      if (err.code === "cancelled") throw err;
+    }
+  }
 }
 
 // ---- 0.7 (builder A): an exercise with sub-questions becomes a "parts" task.
 const PARTS = require("./parts");
 function partsOf(r) {
   if (r.type !== "parts") return {};
-  const parts = PARTS.clean(r.parts, { trusted: true }).map((p) => ({ ...p, checked: "none" }));
+  const parts = PARTS.clean(r.parts, { trusted: true }).map((p) => ({ ...p, solution: p.answer, checked: "none" }));
   // No parts copied: the exercise is solved on paper with its whole solution, as before.
   if (!parts.length) return { type: "paper" };
   return { type: "parts", parts };
@@ -662,7 +705,7 @@ async function confirmTasks(tasks, { exam = null, signal, onUsage, onKey } = {})
     // The book's printed answer counts only from this Mac's own copy of the page: never from a file.
     const book = bookConfirms(exam, x);
     if (x.type === "parts") {
-      x.checked = x.parts.every((p) => p.checked !== "none") ? "book" : "none";
+      x.checked = x.parts.every((p) => p.checked !== "none") ? (x.parts.some((p) => p.checked === "file") ? "file" : "book") : "none";
       continue;
     }
     x.checked = x.type === "paper" ? "none" : book ? "book" : second && second.sure !== false && agree(x, second) && sums ? "twice" : "none";

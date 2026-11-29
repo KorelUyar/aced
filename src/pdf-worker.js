@@ -92,13 +92,102 @@ async function linesOf(doc, n) {
     .map((r) => ({ top: Math.max(0, Math.min(1, (y1 - r.y - r.size) / height)), text: r.items.sort((a, b) => a.x - b.x).map((i) => i.str).join(" ").trim().slice(0, 40) }));
 }
 
-async function read(file, facts, lines) {
+// ---- 0.7 (builder A): the book's own solutions behind «Lösung anzeigen».
+// Some e-books keep each exercise's solution in a hidden form field that a button shows. pdf.js
+// draws such a field when it is told to print it, so its text is read from the print drawing,
+// with where each line sits on the page (PDF points, y from the bottom). The page's own lines
+// come along, to match each solution line to the sub-question printed above it.
+const compose = (o, i) => [o[0] * i[0] + o[2] * i[1], o[1] * i[0] + o[3] * i[1], o[0] * i[2] + o[2] * i[3], o[1] * i[2] + o[3] * i[3], o[0] * i[4] + o[2] * i[5] + o[4], o[1] * i[4] + o[3] * i[5] + o[5]];
+const ID = [1, 0, 0, 1, 0, 0];
+const six = (args) => (args.length >= 6 ? Array.from(args.slice(0, 6)) : args[0] && args[0].length >= 6 ? Array.from(args[0]).slice(0, 6) : ID);
+
+async function solutionsOf(pdfjs, doc, n) {
+  if (!Number.isInteger(n) || n < 1 || n > doc.numPages) return { rows: [], hidden: [] };
+  const page = await doc.getPage(n);
+  const rows = new Map();
+  for (const item of (await page.getTextContent()).items) {
+    if (!item.str || !item.str.trim()) continue;
+    const y = Math.round(item.transform[5]);
+    const key = [...rows.keys()].find((k) => Math.abs(k - y) <= 2) ?? y;
+    const row = rows.get(key) || { y: key, items: [] };
+    row.items.push({ x: item.transform[4], str: item.str });
+    rows.set(key, row);
+  }
+  const anns = await page.getAnnotations();
+  const hidden = new Set(anns.filter((a) => a.subtype === "Widget" && a.hidden).map((a) => a.id));
+  const out = { rows: [...rows.values()].sort((a, b) => b.y - a.y).map((r) => ({ y: r.y, x: Math.min(...r.items.map((i) => i.x)), text: r.items.sort((a, b) => a.x - b.x).map((i) => i.str).join(" ").replace(/\s+/g, " ").trim().slice(0, 400) })), hidden: [] };
+  if (hidden.size) {
+    for (const id of hidden) doc.annotationStorage.setValue(id, { noPrint: false });
+    const { OPS } = pdfjs;
+    const ol = await page.getOperatorList({ intent: "print", annotationMode: pdfjs.AnnotationMode.ENABLE_STORAGE });
+    let inside = false;
+    let ctm = ID;
+    const stack = [];
+    let lm = ID;
+    let tm = ID;
+    let leading = 0;
+    const lines = new Map();
+    const put = (text) => {
+      const y = Math.round(compose(ctm, tm)[5]);
+      const x = compose(ctm, tm)[4];
+      const key = [...lines.keys()].find((k) => Math.abs(k - y) <= 2) ?? y;
+      const line = lines.get(key) || { y: key, parts: [] };
+      line.parts.push({ x, text });
+      lines.set(key, line);
+    };
+    for (let i = 0; i < ol.fnArray.length; i++) {
+      const fn = ol.fnArray[i];
+      const args = ol.argsArray[i] || [];
+      if (fn === OPS.beginAnnotation) {
+        inside = hidden.has(args[0]);
+        ctm = inside ? compose(six([args[2]]), six([args[3]])) : ID;
+        stack.length = 0;
+        continue;
+      }
+      if (fn === OPS.endAnnotation) {
+        inside = false;
+        continue;
+      }
+      if (!inside) continue;
+      if (fn === OPS.save) stack.push(ctm);
+      else if (fn === OPS.restore) ctm = stack.pop() || ID;
+      else if (fn === OPS.transform) ctm = compose(ctm, six(args));
+      else if (fn === OPS.beginText) lm = tm = ID;
+      else if (fn === OPS.setTextMatrix) lm = tm = six(args);
+      else if (fn === OPS.setLeading) leading = Number(args[0]) || 0;
+      else if (fn === OPS.moveText || fn === OPS.setLeadingMoveText) {
+        if (fn === OPS.setLeadingMoveText) leading = -args[1];
+        lm = tm = compose(lm, [1, 0, 0, 1, Number(args[0]) || 0, Number(args[1]) || 0]);
+      } else if (fn === OPS.nextLine) lm = tm = compose(lm, [1, 0, 0, 1, 0, -leading]);
+      else if (fn === OPS.showText || fn === OPS.showSpacedText || fn === OPS.nextLineShowText || fn === OPS.nextLineSetSpacingShowText) {
+        if (fn === OPS.nextLineShowText || fn === OPS.nextLineSetSpacingShowText) lm = tm = compose(lm, [1, 0, 0, 1, 0, -leading]);
+        let text = "";
+        for (const g of args[0] || []) {
+          if (g && typeof g === "object" && typeof g.unicode === "string") text += g.unicode;
+          else if (typeof g === "number" && g < -200) text += " ";
+        }
+        if (text.trim()) put(text);
+      }
+      if (lines.size > 400) break;
+    }
+    out.hidden = [...lines.values()].sort((a, b) => b.y - a.y).map((l) => ({ y: l.y, text: l.parts.sort((a, b) => a.x - b.x).map((p) => p.text.trim()).join(" ").replace(/\s+/g, " ").trim().slice(0, 600) }));
+  }
+  page.cleanup();
+  return out;
+}
+
+async function read(file, facts, lines, solve) {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   // In Node, pdf.js loads its "worker" into this same process; it still wants to be told where it is.
   pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(require.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs")).href;
   const data = new Uint8Array(fs.readFileSync(file));
   const task = pdfjs.getDocument({ data, useSystemFonts: true, disableFontFace: true, isEvalSupported: false, verbosity: 0 });
   const doc = await task.promise;
+  if (Number.isInteger(solve)) {
+    const out = { solutions: await solutionsOf(pdfjs, doc, solve) };
+    await task.destroy();
+    return out;
+  }
   if (Number.isInteger(lines)) {
     const out = { lines: await linesOf(doc, lines) };
     await task.destroy();
@@ -123,7 +212,7 @@ async function read(file, facts, lines) {
 
 port.on("message", async ({ data }) => {
   try {
-    port.postMessage({ type: "done", ...(await read(data.file, data.facts, data.lines)) });
+    port.postMessage({ type: "done", ...(await read(data.file, data.facts, data.lines, data.solve)) });
   } catch (err) {
     port.postMessage({ type: "error", message: String(err && err.message ? err.message : err) });
   }

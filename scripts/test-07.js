@@ -135,10 +135,39 @@ test(() => {
   ok(got && got[0].type === "parts" && got[0].parts[0].checked === "none" && got[0].parts[0].solution === "Regress", "a part from a file is never confirmed, its solution is its answer");
 });
 
-app.whenReady().then(() => {
+// ---- the book's hidden solutions («Lösung anzeigen»), from a made-up PDF, matched by position
+test(async () => {
+  const { utilityProcess } = require("electron");
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const SOL = require("../src/solutions");
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "aced-07-")), "fixture.pdf");
+  fs.writeFileSync(file, require("./fixtures/make-solutions-pdf").pdf());
+  const got = await new Promise((resolve, reject) => {
+    const child = utilityProcess.fork(path.join(__dirname, "..", "src", "pdf-worker.js"), [], { stdio: "ignore" });
+    child.on("message", (m) => (child.kill(), m.type === "done" ? resolve(m.solutions) : reject(new Error(m.message))));
+    child.postMessage({ file, solve: 1 });
+  });
+  fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  ok(got.hidden.length === 4, "the hidden field's lines are read with the print drawing");
+  const region = SOL.regionOf(got.rows, "3");
+  same(SOL.labelsOf(region).map((l) => l.key), ["a", "b", "b1", "b2"], "the sub-questions of exercise 3, nested ones under b");
+  same(SOL.assign(region, got.hidden, got.rows), { a: "Regress", b1: "Vollkasko", b2: "Motorfahrzeug-Haftpflicht des Lenkers" }, "each solution goes to the sub-question above it; a line that runs on joins");
+  same(SOL.assign(SOL.regionOf(got.rows, "4"), got.hidden, got.rows), {}, "nothing of exercise 3 goes to exercise 4");
+  const task = { prompt: "", parts: require("../src/parts").clean([{ label: "a", prompt: "Fachausdruck", answer: "Rückgriff" }, { group: "b", label: "1", prompt: "eigenes Auto", answer: "Kasko" }, { group: "b", label: "2", prompt: "fremdes Auto" }], { trusted: true }) };
+  same(SOL.apply(task, SOL.assign(region, got.hidden, got.rows), "book"), 3, "three parts get the book's solution");
+  same(task.parts.map((p) => [p.solution, p.checked]), [["Regress", "book"], ["Vollkasko", "book"], ["Motorfahrzeug-Haftpflicht des Lenkers", "book"]], "marked as the book's");
+  ok(require("../src/tasks").checkPart(task.parts[0], "Regress").verdict === "right", "the book's words count as right");
+  // A solutions file: the lines the book's page does not have.
+  same(SOL.extraLines([{ y: 10, text: "a) Frage" }, { y: 5, text: "Antwort" }, { y: 1, text: "272" }], [{ y: 10, text: "a) Frage" }]), [{ y: 5, text: "Antwort" }], "a solutions file's extra lines, without page numbers");
+  same(SOL.pageOf(["nichts davon", "Versicherung Regress Prämie Haftpflicht Kasko"], { prompt: "", parts: [{ prompt: "Versicherung Regress Haftpflicht" }, { prompt: "Prämie Kasko" }] }), 2, "the page of a solutions file with the exercise's words");
+});
+
+app.whenReady().then(async () => {
   for (const fn of tests) {
     try {
-      fn();
+      await fn();
     } catch (err) {
       failed++;
       console.log("FAIL (threw)", err.stack);
