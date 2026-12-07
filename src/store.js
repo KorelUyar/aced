@@ -63,7 +63,9 @@ function take(saved, systemLang) {
 // ---- 0.7 (builder A): the data file's format. Before a file from an earlier Aced is first
 // written in the new format, it is copied once next to itself with the date and time in its
 // name (aced.before-7.2026-11-29T15-04-05.json). That copy is never rotated or deleted.
-const DATA_FORMAT = 7;
+// 0.8: format 8 (the learning path: exam.course, exam.learn); a file from 0.7 is copied the same
+// way first (aced.before-8.<date>.json).
+const DATA_FORMAT = 8;
 let frozen = false; // the old file could not be copied: nothing is written over it
 function keepOld(text, saved) {
   if (!file || (Number(saved.format) || 0) >= DATA_FORMAT) return null;
@@ -496,7 +498,7 @@ function latestSet(exam, kind) {
  */
 function view(exam, today = planner.todayIso()) {
   const plan = planner.buildPlan(exam, today);
-  const { sets, previous, cards, ...rest } = exam;
+  const { sets, previous, cards, coursePrevious, ...rest } = exam;
   const final = latestSet(exam, "final");
   const ids = new Set(exam.materials.map((m) => m.id));
   const steps = exam.strategy ? exam.strategy.topics.flatMap((t) => t.steps) : [];
@@ -517,6 +519,8 @@ function view(exam, today = planner.todayIso()) {
     },
     // 0.7 (builder B): the deck stays here; the window asks for it when the cards are opened.
     cards: cards && cards.deck ? { count: cards.deck.length, made: cards.made || null } : null,
+    // 0.8: the learning path before the last rebuild can come back.
+    courseUndo: coursePrevious ? coursePrevious.at || 1 : null,
     topicSets: Object.fromEntries(
       Object.values(sets || {})
         .filter((x) => !x.final)

@@ -179,6 +179,13 @@ export function Path({ exam, run, panel, setPanel, helper, setHelper, talk, ask,
           <button class="link" id="undoPlan" onClick=${() => api.undoStrategy(exam.id).then(app.putExam, app.fail)}>${t("undoPlan")}</button>
         </p>`}
         ${run && run.kind !== "formulas" && html`<${RunNote} run=${run} onCancel=${() => api.cancel(exam.id)} />`}
+        ${!exam.course &&
+        !run &&
+        !api.sample &&
+        html`<div class="lp-offer" role="note" id="courseOffer">
+          <p><b>${t("lp_offerTitle")}</b> ${t("lp_offerText")}</p>
+          <div class="row-start"><button class="btn primary" id="buildCourse" onClick=${() => api.buildCourse(exam.id).then(app.putExam, (err) => errorCode(err) !== "cancelled" && app.fail(err))}>${t("lp_buildBtn")}</button></div>
+        </div>`}
 
         <ol class="route">
           ${plan.stages.map((stage) => {

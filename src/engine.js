@@ -1142,7 +1142,167 @@ async function help(exam, question, { earlier = [], now = "" } = {}, { onUsage, 
   };
 }
 
-module.exports = { contentLangs, estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };
+
+// ------------------------------------------------------------ 0.8: the learning path
+
+const COURSE = require("./course");
+const COURSE_CHARS = 90000; // the pages one round is written from
+
+/** Every text in a value with ß written as ss (Swiss spelling). */
+function swissText(v) {
+  if (typeof v === "string") return v.replace(/ß/g, "ss");
+  if (Array.isArray(v)) return v.map(swissText);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swissText(x)]));
+  return v;
+}
+
+/** A topic's own summary (from a shared file, or made earlier) as material, when its pages cannot be read here. */
+function summaryBlock(topic) {
+  const sum = topic.summary;
+  if (!sum) return "";
+  const lines = [
+    ...(sum.core || []),
+    ...(sum.bites || []).flatMap((x) => [x.title, x.text, ...(x.checks || []).map((c) => `${c.question} – ${c.answer}`)]),
+    ...(sum.example ? [sum.example.task, ...(sum.example.steps || []), sum.example.result] : []),
+  ].filter(Boolean);
+  return lines.length ? `<book n="0" kind="notes" title=${JSON.stringify(topic.title)} pages="1">\n${lines.join("\n")}\n</book>` : "";
+}
+
+/** A step of a round, short, with its right answer: what the mock exam and the cheat sheet are written from. */
+function digestStep(x) {
+  const strip = (v) => String(v || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
+  const out = { t: x.t, q: x.q || x.title };
+  if (x.t === "mc") out.answer = x.opts[x.a];
+  if (x.t === "multi") out.answer = x.a.map((i) => x.opts[i]);
+  if (x.t === "match") out.answer = x.items.map((it) => `${it.s} → ${(it.opts || x.opts)[it.a]}`);
+  if (x.t === "pairs") out.answer = x.pairs.map((p) => `${p[0]} = ${p[1]}`);
+  if (x.t === "order") out.answer = x.items;
+  if (x.t === "gap") out.answer = x.text.replace(/\{(\d+)\}/g, (_, n) => `[${x.words[n]}]`);
+  if (x.t === "hunt") out.answer = x.sents.filter((y) => y.bad).map((y) => `${y.s} → ${y.fix}`);
+  if (x.t === "recall") out.answer = x.items.map((y) => y.name);
+  if (x.t === "write") out.answer = strip(x.model);
+  if (x.t === "card") out.answer = strip(x.body);
+  if (x.why) out.why = strip(x.why);
+  return out;
+}
+
+/**
+ * The learning path for an exam with a strategy: one round per topic (about the topic's share
+ * of the time), written from the topic's pages (or its summary when the pages are not here),
+ * then the mock exam and the cheat sheet, written from the rounds. `minutesTotal`: the person's
+ * time; the course takes at most that (and at most 4 hours). `onRound(done, total)` while it works.
+ * A round that fails is left out; the course needs at least one.
+ */
+async function writeCourse(exam, { minutesTotal, today = "", onRound } = {}, { onUsage, onKey, signal } = {}) {
+  const s = exam.strategy;
+  if (!s || !s.topics.length) throw coded("noStrategy");
+  const g = gather(exam);
+  const langs = contentLangs(exam, g);
+  const swiss = exam.scale === "ch" && (langs[0] || "de") === "de";
+  const topics = [...s.topics].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).slice(0, 10);
+  const budget = COURSE.budgetOf(minutesTotal, topics.map((t) => t.share));
+  const objectives = s.objectives.slice(0, 16);
+  const lzIds = objectives.map((_, i) => `o${i + 1}`);
+  const bySource = new Map(g.sources.map((src) => [src.n, src]));
+  const rounds = [];
+  let lastError = null;
+  for (let i = 0; i < topics.length; i++) {
+    if (onRound) onRound(i, topics.length + 1);
+    const topic = topics[i];
+    const selection = topicPages(exam, [topic], g.sources, ["notes", "oldExam", "slides"], COURSE_CHARS);
+    const body = pagesBlock(g.sources, selection) || summaryBlock(topic);
+    if (!body) continue;
+    const minutes = budget.rounds[i];
+    const steps = Math.max(3, Math.min(12, Math.round(minutes / 1.7)));
+    try {
+      let raw = await ai.ask(
+        {
+          name: "course",
+          system: P.SYSTEM,
+          material: material(g.objectives, body),
+          prompt: P.courseRoundTask({
+            exam,
+            topic,
+            round: i + 1,
+            rounds: topics.length,
+            others: topics.filter((t) => t !== topic).map((t) => t.title),
+            objectives,
+            cover: (topic.objectives || []).filter((n) => n < objectives.length),
+            minutes,
+            steps,
+            langs,
+            swiss,
+            taken: rounds.flatMap((r) => r.steps.map((st) => String(st.q || st.title || "").slice(0, 140))).slice(0, 80),
+          }),
+          schema: COURSE.ROUND,
+          maxTokens: 20000,
+          effort: "medium",
+          usable: (v) => (v.steps.length ? "" : "no steps"),
+        },
+        { signal, onUsage, onKey },
+      );
+      if (swiss) raw = swissText(raw);
+      const shown = (n, p) => (selection.get(n) || []).includes(p);
+      const list = raw.steps
+        .map((x) => COURSE.fromModel(x, lzIds))
+        .filter(Boolean)
+        .map((st) => {
+          // a page the model was never shown is a guess: left out
+          const src = st.src && bySource.get(st.src.material) && shown(st.src.material, st.src.page) ? { material: bySource.get(st.src.material).m.id, page: st.src.page } : null;
+          const { src: _, ...rest } = st;
+          return src ? { ...rest, src } : rest;
+        });
+      // a step an earlier round already asks (the same question, or the same teacher's task) is left out
+      const key = (st) => String(st.q || st.title || "").toLowerCase().replace(/[^a-z0-9äöü]+/g, " ").trim().slice(0, 90);
+      const asked = new Set(rounds.flatMap((r) => r.steps.map(key)));
+      rounds.push({ id: `r${i + 1}`, title: raw.title || topic.title, sub: raw.sub, minutes, steps: list.filter((st) => !asked.has(key(st))), topic: topic.id });
+    } catch (err) {
+      if (err.code === "cancelled") throw err;
+      lastError = err;
+    }
+  }
+  const ids = new Map(exam.materials.map((m) => [m.id, m]));
+  const materialOf = (id, page) => (ids.has(id) && Number.isInteger(page) && page >= 1 && page <= (ids.get(id).pages || 1) ? { material: id, page } : null);
+  const first = COURSE.clean({ lz: objectives.map((text, i) => ({ id: lzIds[i], text })), rounds }, { materialOf });
+  if (!first) throw lastError || coded("noCourse");
+  // The mock exam and the cheat sheet, from what the rounds teach.
+  let mock = null;
+  let spick = "";
+  if (onRound) onRound(topics.length, topics.length + 1);
+  try {
+    const digest = first.rounds.map((r) => ({ round: r.title, steps: r.steps.map(digestStep) }));
+    let raw = await ai.ask(
+      {
+        name: "courseFinish",
+        system: P.SYSTEM,
+        material: material(g.objectives, `<course>\n${JSON.stringify(digest)}\n</course>`),
+        prompt: P.courseFinishTask({ exam, objectives, minutes: budget.mock, langs, swiss, scale: exam.scale }),
+        schema: COURSE.FINISH,
+        maxTokens: 20000,
+        effort: "medium",
+        usable: (v) => (v.mock.steps.length ? "" : "no mock exam"),
+      },
+      { signal, onUsage, onKey },
+    );
+    if (swiss) raw = swissText(raw);
+    mock = { title: raw.mock.title, sub: raw.mock.sub, note: raw.mock.note, minutes: budget.mock, steps: raw.mock.steps.map((x) => COURSE.fromModel(x, lzIds)).filter(Boolean).map(({ src, ...rest }) => rest) };
+    spick = COURSE.spickHtml(raw.spick);
+  } catch (err) {
+    if (err.code === "cancelled") throw err;
+  }
+  const course = COURSE.clean(
+    { id: require("crypto").randomUUID(), exam: { title: exam.name, day: exam.date, budget: budget.total }, lz: first.lz, rounds: first.rounds, mock, spick, made: today, model: ai.config().model, langs },
+    { materialOf },
+  );
+  // which topic a round came from (for the book and the plan)
+  course.rounds.forEach((r) => {
+    const from = rounds.find((x) => x.id === r.id);
+    if (from) r.topic = from.topic;
+  });
+  return course;
+}
+
+module.exports = { writeCourse, contentLangs, estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };
 
 // ------------------------------------------------------------ 0.7 (builder B): for src/cards.js and src/exam.js
-module.exports.internals = { gather, topicPages, pagesBlock, material, checkExercise, tidy };
+module.exports.internals = { gather, topicPages, pagesBlock, material, checkExercise, tidy, digestStep, summaryBlock, swissText };

@@ -9,6 +9,7 @@ import { Questions } from "./final.js";
 import { Settings } from "./settings.js";
 import { Share } from "./share.js";
 import { Cards } from "./cards.js"; // 0.7 (builder B)
+import { Learn } from "./learn.js"; // 0.8: the learning path
 
 const api = window.aced;
 document.title = api.name;
@@ -21,6 +22,7 @@ function App() {
   const [panel, setPanel] = useState("book"); // what stands beside the plan: the book, the formula sheet, or nothing
   const [helper, setHelper] = useState(false); // the helper, over the plan
   const [sharing, setSharing] = useState(false); // the share dialog, over the exam
+  const [book, setBook] = useState(null); // 0.8: the book beside the learning path { material, page, jump }
   const [talks, setTalks] = useState({}); // exam id -> { turns: [{ question, answer?, pages?, error? }], busy }
   const routeNow = useRef(route);
   routeNow.current = route;
@@ -130,6 +132,7 @@ function App() {
   const toSettings = (from) => () => nav({ name: "settings", id: from.id, from });
   let onPath = false;
   let onCards = false;
+  let onLearn = false; // 0.8
   let view;
   let back = null; // [label, route]
   if (state.damaged) {
@@ -153,6 +156,11 @@ function App() {
         }
       }}
     />`;
+  } else if (route.name === "exam" && exam && exam.course && !route.plan) {
+    // 0.8: an exam with a learning path opens to it; one without (made with 0.7) opens to the plan as before, which offers to build it.
+    back = [t("exams"), home];
+    onLearn = true;
+    view = html`<${Learn} key=${exam.id} exam=${exam} run=${runs[exam.id]} app=${app} book=${book && book.exam === exam.id ? book : null} setBook=${(b) => setBook(b && { ...b, exam: exam.id })} />`;
   } else if (route.name === "exam" && exam && exam.strategy) {
     // The exam on one screen: the plan, with the book or the formula sheet beside it.
     back = [t("exams"), home];
@@ -171,7 +179,7 @@ function App() {
     />`;
   } else if ((route.name === "exam" || route.name === "setup") && exam) {
     // Material and settings of an exam. A new exam starts here: without material there is no plan.
-    back = exam.strategy ? [exam.name, { name: "exam", id: exam.id }] : [t("exams"), home];
+    back = exam.strategy || exam.course ? [exam.name, { name: "exam", id: exam.id }] : [t("exams"), home];
     view = html`<${Setup} key=${exam.id} exam=${exam} run=${runs[exam.id]} app=${app} toSettings=${toSettings({ name: "setup", id: exam.id })} />`;
   } else if (route.name === "set" && exam) {
     view = html`<${Questions} key=${exam.id + JSON.stringify(route.what)} exam=${exam} what=${route.what} run=${runs[exam.id]} app=${app} toSettings=${toSettings(route)} />`;
@@ -205,18 +213,36 @@ function App() {
       ${back
         ? html`<button class="bar-btn" onClick=${() => nav(back[1])}><${Icon} name="back" /><span>${back[0]}</span></button>`
         : html`<span class="wordmark">${focus ? "" : api.name}</span>`}
+      ${onLearn &&
+      html`<nav class="tabs panels" aria-label=${t("panels")}>
+        <button id="toLearn" aria-pressed="true">${t("lp_tab")}</button>
+        ${exam.strategy && html`<button id="toPlan" aria-pressed="false" onClick=${() => nav({ name: "exam", id: exam.id, plan: true })}>${t("lp_tabPlan")}</button>`}
+        ${exam.strategy && html`<button id="toCards" aria-pressed="false" onClick=${() => nav({ name: "cards", id: exam.id })}>${t("cards")}</button>`}
+      </nav>`}
       ${(onPath || onCards) &&
       html`<nav class="tabs panels" aria-label=${t("panels")}>
+        ${exam.course && html`<button id="toLearn" aria-pressed="false" onClick=${() => nav({ name: "exam", id: exam.id })}>${t("lp_tab")}</button>`}
         ${PANELS.map(
-          (id, i) => html`${i === 1 && html`<button id="toCards" aria-pressed=${String(onCards)} onClick=${() => nav(onCards ? { name: "exam", id: exam.id } : { name: "cards", id: exam.id })}>${t("cards")}</button>`}<button
+          (id, i) => html`${i === 1 && html`<button id="toCards" aria-pressed=${String(onCards)} onClick=${() => nav(onCards ? { name: "exam", id: exam.id, plan: true } : { name: "cards", id: exam.id })}>${t("cards")}</button>`}<button
               data-panel=${id}
               aria-pressed=${String(!onCards && panel === id)}
-              onClick=${() => (onCards ? (setPanel(id), nav({ name: "exam", id: exam.id })) : setPanel(panel === id ? null : id))}
+              onClick=${() => (onCards ? (setPanel(id), nav({ name: "exam", id: exam.id, plan: true })) : setPanel(panel === id ? null : id))}
             >
               ${t("panel_" + id)}
             </button>`,
         )}
       </nav>`}
+      ${onLearn &&
+      html`<span class="bar-end">
+        ${exam.course && html`<button class="bar-btn" id="bookToggle" aria-pressed=${String(Boolean(book && book.exam === exam.id))} onClick=${() => {
+          if (book && book.exam === exam.id) return setBook(null);
+          const first = exam.materials.find((m) => m.kind !== "objectives" && !m.missing && m.type !== "text");
+          if (first) setBook({ exam: exam.id, material: first.id, page: 1, jump: Date.now() });
+          else app.notify(t("lp_noBook"));
+        }}>${t("lp_book")}</button>`}
+        <button class="bar-btn" id="shareOpen" onClick=${() => setSharing(true)}>${t("share")}</button>
+        <button class="bar-btn" id="toSetup" onClick=${() => nav({ name: "setup", id: exam.id })}>${t("setup")}</button>
+      </span>`}
       ${onPath &&
       html`<span class="bar-end">
         <button class="bar-btn" id="shareOpen" onClick=${() => setSharing(true)}>${t("share")}</button>
@@ -227,12 +253,13 @@ function App() {
       route.name !== "settings" &&
       !onPath &&
       !onCards &&
+      !onLearn &&
       html`<button class="bar-btn square" title=${t("settings")} aria-label=${t("settings")} onClick=${() => nav({ name: "settings", id: route.id, from: route })}>
         <${Icon} name="sliders" />
       </button>`}
     </header>
-    <div class=${"scroll" + (onPath ? " fill" : "")} key=${route.name + (route.id || "") + (route.n || 0) + lang() + (onPath ? "path" : "")}>${view}</div>
-    ${sharing && onPath && exam && html`<${Share} exam=${exam} close=${() => setSharing(false)} app=${app} />`}
+    <div class=${"scroll" + (onPath || onLearn ? " fill" : "")} key=${route.name + (route.id || "") + (route.n || 0) + lang() + (onPath ? "path" : "") + (onLearn ? "learn" : "")}>${view}</div>
+    ${sharing && (onPath || onLearn) && exam && html`<${Share} exam=${exam} close=${() => setSharing(false)} app=${app} />`}
     ${toast &&
     html`<div class="toast" role="status">
       <span>${toast.text}</span>

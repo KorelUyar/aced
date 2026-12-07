@@ -335,3 +335,61 @@ const seeTask = (n, total) =>
   `This is page ${n} of ${total} of one document. Write down everything on it as the rules say. Answer with JSON: {"text": "..."}.`;
 
 module.exports = { languageLine, BITES_RULES, SEE_SYSTEM, SEE, seeTask, SYSTEM, LOCATE, STRATEGY, QUESTIONS, GRADE, FORMULAS, HELP, SUMMARY, TASKS, RESULTS, locateTask, strategyTask, summaryTask, tasksTask, resultsTask, questionsTask, gradeTask, formulasTask, helpTask };
+
+// ---- 0.8: the learning path (rounds of guess-first steps, a mock exam, a cheat sheet), taught the
+// way a hand-made reference trainer did. The shapes are in src/course.js (ROUND, FINISH).
+const COURSE_TEACHING = `How the round teaches (the student may know nothing about the subject yet):
+- Guess first, then know. Almost every step is a question the student answers before any theory is shown. The theory comes after the answer, in "why": 1 to 3 short sentences that teach the point even to someone who only guessed, with the key facts in **bold**. No step only shows text, except at most one "card" per round: a short memory aid (a mnemonic made of first letters, a 4 to 6 line overview of a list). Use a card only where it really helps to remember a list.
+- The teacher's own tasks first. Where the material holds tasks of a worksheet or a book (numbered exercises, a gap text with its word list, true or false items, sorting tasks, a text with hidden false statements, a source to analyse), copy them word for word as steps of the matching type and say where they come from at the start of "q" (for example "Worksheet, task 3: ..."). A text with hidden false statements becomes a "hunt" step with every sentence of the original text, in order, and a "fix" for every false one.
+- Pick the type by what the exam will ask: "pairs" for term and meaning, and for term and person (4 to 6 pairs); "recall" for every list the objectives expect the student to know by heart ("name the five ..."), with generous keys; "match" to sort examples or statements into 2 to 5 categories (5 to 8 rows); "order" for a chain, a process or a sentence to put together; "gap" for the key sentences; "mc" with plausible wrong options taken from typical mistakes; "multi" for "which of these reasons apply"; "hunt" for false statements; and one "write" for each objective that asks to explain, compare or give reasons, as the exam would ask it, with a strict rubric and a model answer.
+- Mix the types, start easy, never two steps of the same type in a row unless the material asks for it.
+- Use only what the material says. A generally known fact may be used only to correct a false statement that the material itself contains.`;
+
+const COURSE_FIELDS = `Fields of a step (one flat object for every type; fill only the fields of its type, leave the others empty: "" or [] or 0):
+- "t": the type. "lz": the number of the learning objective it trains (from the list above), -1 if none. "q": the question or instruction, plain text. "why": the explanation shown after the answer (not for "card"; optional for "write").
+- mc: "opts" (3 or 4 options), "a" (index of the right one).
+- multi: "opts" (4 to 6), "answers" (indices of all right ones; not all of them).
+- match: "items" [{ "s": the statement or example, "a": index of its option, "opts": [] }] and the shared options in "opts". Only where rows need options of their own (like the questions of a source analysis), give each row its own "opts" (2 to 4) and leave the shared "opts" empty.
+- pairs: "pairs" [{ "left", "right" }]; every left and every right different from the others, the right ones at most about 12 words.
+- order: "order": the items in the right order (the app shuffles them).
+- gap: "text" with the gaps written {0}, {1}, ... in reading order; "words": the word for {0}, then for {1}, ... (each word once); "extra": 0 to 3 words that fit no gap.
+- hunt: "sents" [{ "s", "bad", "fix" }]: "fix" is the right statement for every false sentence, "" for the right ones.
+- recall: "recall" [{ "name", "keys" }]: "name" as the student should know it, "keys" 2 to 6 short lowercase word stems that count as found when the typed text contains one (stems, synonyms, spellings with and without umlauts, e.g. "säkular", "sakular"); "seconds": about 15 per item plus 30.
+- write: "rubric": 3 to 5 short points a full answer must contain, each one checkable; "model": the answer a good student writes in the exam, 3 to 6 sentences with the key terms in **bold**.
+- card: "title" and "body" (short lines separated by a line break, **bold** allowed).
+- "book" and "page": the marker of the text a step is taken from ([[book n, page p]]), 0 and 0 when none fits.
+- "points": 0 here.`;
+
+function courseLanguage(langs = [], swiss = false) {
+  const name = LANG_NAMES[langs[0]] || "";
+  return `${name ? `Content language: ${name}. Write every text the student reads in it.` : "Write in the language most of the material is written in."}${swiss ? " Swiss spelling: never ß, always ss." : ""}`;
+}
+
+function courseRoundTask({ exam, topic, round, rounds, others, objectives, cover, minutes, steps, langs, swiss, taken = [] }) {
+  return `Task: one round of the learning path.
+Exam: "${exam.name}". This is round ${round} of ${rounds}: "${topic.title}". It gets about ${minutes} minutes: write ${steps} to ${steps + 2} steps (a step takes about 1 to 2 minutes, a "write" step 3 to 4).
+${others.length ? `The other rounds are about: ${others.map((o) => `"${o}"`).join(", ")}. Leave their content to them, also the teacher's tasks that belong to them.\n` : ""}The learning objectives of the exam (number: text):
+${objectives.map((o, i) => `${i}: ${o}`).join("\n")}
+This round must cover objective(s) ${cover.length ? cover.join(", ") : "of its topic"}.
+${taken.length ? `Earlier rounds already have these steps; do not ask them again (not even reworded) and do not take over a teacher's task that is already among them:\n${taken.map((q) => `- ${q}`).join("\n")}\n` : ""}
+${COURSE_TEACHING}
+
+"title": a short name for the round (2 to 4 words, may be playful but must say what it is about). "sub": what it is about, in one short line.
+
+${COURSE_FIELDS}
+${courseLanguage(langs, swiss)}`;
+}
+
+function courseFinishTask({ exam, objectives, minutes, langs, swiss, scale }) {
+  return `Task: the mock exam and the cheat sheet.
+Exam: "${exam.name}". Between <course> and </course> above are the rounds the student has learned (each step with its right answer). The learning objectives (number: text):
+${objectives.map((o, i) => `${i}: ${o}`).join("\n")}
+
+"mock": an exam for ${minutes} minutes, like the real one will be: 8 to 12 tasks over all objectives, with new examples (not the same questions as in the rounds, but the same kinds of tasks the teacher uses), each with "points" (1 to 6; all together 35 to 50). Mix "match", "recall", "pairs", "hunt", "mc" and one "write" for each objective that asks to explain, compare or give reasons, with a strict rubric (one point of the rubric per point of the task where you can). "title": what the exam is called; "sub": one short line; "note": one sentence on what the real exam's format is known to be, or that it is not known. The grade will be ${SCALE_WORDS[scale] ? SCALE_WORDS[scale]("grade").replace(/^a grade /, "") : "computed from the points"}.
+"spick": the one-page cheat sheet for the last ten minutes before the exam: 4 to 7 sections in the order of the course, each with a "title", 2 to 6 "lines" (short, key words in **bold**) and, where a comparison fits, a "table" (first row = the headings, 2 to 4 columns, at most 6 rows; else []). Put every mnemonic of the course in it.
+
+${COURSE_FIELDS.replace('- "points": 0 here.', '- "points": the points of the task.')}
+${courseLanguage(langs, swiss)}`;
+}
+
+module.exports = Object.assign(module.exports, { courseRoundTask, courseFinishTask });

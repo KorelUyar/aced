@@ -139,5 +139,9 @@ contextBridge.exposeInMainWorld("aced", {
   writeCards: (id) => call("cards:write", id),
   learnCards: (id, what) => call("cards:learn", id, what),
   checkCard: (id, cardId, typed) => call("cards:check", id, cardId, typed),
+  // 0.8: the learning path (rounds, mock exam, cheat sheet) and the person's progress on it.
+  buildCourse: (id) => call("course:build", id),
+  undoCourse: (id) => call("course:undo", id),
+  saveLearn: (id, learn) => call("learn:save", id, learn),
   judge: (id, key, questionId, right) => call("set:judge", id, key, questionId, right),
 });

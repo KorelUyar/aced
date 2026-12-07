@@ -30,6 +30,24 @@ answers around it were written by Claude Opus 5.5 through Claude Code in a real 
 
 ## What it does
 
+New in 0.8 (test build, not released):
+
+- **The learning path.** An exam now opens to short rounds where nearly every card is a question:
+  you answer first, the explanation comes after your answer. Your AI writes the rounds from your
+  material, one per topic, within the time you have: the teacher's own tasks first (worksheet
+  tasks word for word, gap texts, texts with hidden false statements), then pairs to match,
+  lists to type from memory against a clock, things to sort, chains to put in order, multiple
+  choice, and one exam question per objective with a model answer and a strict checklist to mark
+  yourself. Wrong cards come back in «Review mistakes». A mock exam over everything gives a
+  grade on your exam's scale, and a one-page cheat sheet sums it up for the last minutes.
+- The time you learned against the time you have, how ready you are per learning objective,
+  how many you got right in a row. Keys on the Mac: 1–9 to choose, Enter to check and go on, Esc
+  back to the overview. A card that comes from a page of your book opens it beside the path.
+- An exam made with 0.7 keeps its plan and offers «Build the learning path»; the plan, the book,
+  the cards and the helper stay one click away. The learning path goes along when you share an
+  exam (your friend starts at 0). Before the first start of 0.8, Aced keeps a dated copy of the
+  0.7 data file next to it.
+
 New in 0.7:
 
 - **Small steps.** A topic starts with short pieces of theory, each a few sentences with its

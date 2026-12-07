@@ -175,13 +175,13 @@ test(() => {
   const text = JSON.stringify(old);
   fs.writeFileSync(path.join(dir, "aced.json"), text);
   store.init({ dir, sample: false, systemLang: "en" });
-  const copies = () => fs.readdirSync(dir).filter((f) => /^aced\.before-7\..+\.json$/.test(f));
+  const copies = () => fs.readdirSync(dir).filter((f) => /^aced\.before-8\..+\.json$/.test(f));
   same(copies().length, 1, "one dated copy of the 0.6 file next to it");
   same(fs.readFileSync(path.join(dir, copies()[0]), "utf8"), text, "the copy is the old file, byte for byte");
   const e = store.exam("e1");
   ok(e && e.done["t1/r0"] && e.taskResults["t1/s0/1"].right, "the 0.6 exam opens with its progress");
   store.change("e1", (x) => (x.name = "Versicherungen 2"));
-  same(JSON.parse(fs.readFileSync(path.join(dir, "aced.json"), "utf8")).format, 7, "written in the new format");
+  same(JSON.parse(fs.readFileSync(path.join(dir, "aced.json"), "utf8")).format, 8, "written in the new format (8 since 0.8)");
   store.init({ dir, sample: false, systemLang: "en" });
   same(copies().length, 1, "a file in the new format is not copied again");
   fs.rmSync(dir, { recursive: true, force: true });

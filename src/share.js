@@ -16,6 +16,7 @@ const path = require("path");
 const zlib = require("zlib");
 const zip = require("./formats/zip");
 const finalExam = require("./exam"); // 0.7 (builder B): the final exam built like a real test
+const courseModel = require("./course"); // 0.8: the learning path travels along (never the progress)
 
 const FORMAT = "aced-exam";
 const VERSION = 1; // what this app writes and reads; a file from a newer Aced says so
@@ -152,6 +153,10 @@ function pack(exam, { chosen = [], appVersion = "", pdfOf, textOf, probeOf, shar
       return kept.has(q.material) ? out : { ...out, material: undefined, page: undefined };
     }),
   }));
+  // 0.8: the learning path goes along (the friend starts at 0); a step's page only where its material goes along too.
+  const course = exam.course
+    ? courseModel.clean(exam.course, { materialOf: (id, page) => (kept.has(id) ? { material: id, page } : null) })
+    : null;
   const doc = {
     format: FORMAT,
     version: VERSION,
@@ -163,6 +168,7 @@ function pack(exam, { chosen = [], appVersion = "", pdfOf, textOf, probeOf, shar
     strategy,
     formulas,
     sets,
+    course: course || undefined,
   };
   entries.unshift(["aced.json", Buffer.from(JSON.stringify(doc), "utf8")]);
   return zipOf(entries);
@@ -496,7 +502,9 @@ function unpack(file, tmpDir) {
     const strategy = cleanStrategy(doc.strategy, ids);
     const topicIds = new Set(strategy ? strategy.topics.map((t) => t.id) : []);
     const shareId = typeof doc.id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(doc.id) ? doc.id : null;
-    return { exam, shareId, materials, strategy, formulas: strategy ? cleanFormulas(doc.formulas, topicIds, ids) : [], sets: strategy ? cleanSets(doc.sets, topicIds, ids) : {} };
+    const byId = new Map(materials.map((m) => [m.id, m]));
+    const course = courseModel.clean(doc.course, { materialOf: (id, page) => (byId.has(id) && Number.isInteger(page) && page >= 1 && page <= byId.get(id).pages ? { material: id, page } : null) });
+    return { exam, shareId, materials, strategy, formulas: strategy ? cleanFormulas(doc.formulas, topicIds, ids) : [], sets: strategy ? cleanSets(doc.sets, topicIds, ids) : {}, course };
   } finally {
     archive.close();
   }
@@ -661,6 +669,7 @@ async function importExam(file, { store, files, lang = "en", today, signal, alre
       e.strategy = got.strategy;
       if (got.formulas.length) e.formulas = got.formulas;
       e.sets = got.sets;
+      if (got.course) e.course = got.course;
       e.shared = { on: today, id: got.shareId || undefined };
     });
     return id;

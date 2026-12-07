@@ -10,3 +10,5 @@ e2e-*/
 /out/
 # what the share service keeps when run from here (service/server.js)
 service/data/
+# 0.8: the golden course quotes a teacher's worksheets (see scripts/fixtures/course-gp.js)
+scripts/fixtures/course-gp.content.js

@@ -29,6 +29,7 @@ const { origin } = require("./src/address");
 const cardDeck = require("./src/cards");
 const finalExam = require("./src/exam");
 const prompts = require("./src/prompts");
+const courseModel = require("./src/course"); // 0.8: the learning path
 
 // Settings for the Anthropic SDK that may sit in the environment (another server, extra
 // headers) have no say in this app.
@@ -1165,6 +1166,13 @@ handle("analysis:run", (id, options) =>
     // A summary for every topic, to learn from instead of reading its pages, and the book's
     // exercises as tasks in the app.
     await summarise(id, signal, say);
+    // 0.8: the learning path, the way the exam opens. If it fails, the plan still stands; the
+    // person can build it from the exam screen.
+    try {
+      await buildCourse(id, signal, say);
+    } catch (err) {
+      if (err.code === "cancelled") throw err;
+    }
     // The formula sheet belongs to the strategy. If it fails, the strategy still stands; the sheet is asked for again when it is opened.
     try {
       say({ stage: "formulas" });
@@ -1186,6 +1194,64 @@ handle("strategy:undo", (id) => {
 /** Stops what is running for one exam (or everything, when no exam is named). */
 handle("cancel", (id) => {
   for (const [controller, examId] of jobs) if (!id || examId === id) controller.abort();
+});
+
+
+// ------------------------------------------------ 0.8: the learning path
+
+/** The person's whole time for this exam, in minutes (as the strategy counts it). */
+function minutesTotalOf(exam) {
+  const days = Math.max(1, planner.diffDays(today(), exam.date));
+  return exam.time.mode === "perDay" ? exam.time.minutes * days : exam.time.minutes;
+}
+
+/** Writes the learning path (rounds, mock exam, cheat sheet) and keeps it; the one before (with its progress) can come back. */
+async function buildCourse(id, signal, say) {
+  const exam = store.exam(id);
+  if (!exam.strategy) throw coded("noStrategy");
+  const course = await engine.writeCourse(
+    exam,
+    { minutesTotal: minutesTotalOf(exam), today: today(), onRound: (done, total) => say({ stage: "course", done, total }) },
+    tracked(id, signal),
+  );
+  store.change(id, (e) => {
+    if (e.course) e.coursePrevious = { course: e.course, learn: e.learn || null, at: Date.now() };
+    e.course = course;
+    e.learn = null;
+  });
+  return course;
+}
+
+handle("course:build", (id) =>
+  run(id, "course", async (signal, say) => {
+    await ensureTexts(id, signal, say);
+    say({ stage: "course", done: 0, total: 1 });
+    await buildCourse(id, signal, say);
+    return view(id);
+  }),
+);
+
+/** The learning path before the last rebuild, with its progress, comes back. */
+handle("course:undo", (id) => {
+  if (runs.has(id)) throw coded("busy");
+  store.change(id, (e) => {
+    if (!e.coursePrevious) return;
+    const now = { course: e.course, learn: e.learn || null, at: Date.now() };
+    e.course = e.coursePrevious.course;
+    e.learn = e.coursePrevious.learn;
+    e.coursePrevious = now;
+  });
+  return view(id);
+});
+
+/** The person's progress on the learning path (sent by the window after every answer, checked here). */
+handle("learn:save", (id, learn) => {
+  const exam = store.exam(id);
+  if (!exam || !exam.course) throw coded("unknown");
+  if (JSON.stringify(learn || {}).length > 512 * 1024) throw coded("tooBig");
+  const clean = courseModel.cleanLearn(learn, exam.course);
+  store.change(id, (e) => (e.learn = clean));
+  return true;
 });
 
 // ------------------------------------------------ formula sheet and helper

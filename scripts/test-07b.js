@@ -257,7 +257,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(dir, "aced.json"), old);
     store.init({ dir, systemLang: "de" });
     store.init({ dir, systemLang: "de" });
-    const kept = fs.readdirSync(dir).filter((f) => /^aced\.before-7\..+\.json$/.test(f));
+    const kept = fs.readdirSync(dir).filter((f) => /^aced\.before-8\..+\.json$/.test(f));
     same(kept.length, 1, "one copy before 0.7, not one per start");
     same(fs.readFileSync(path.join(dir, kept[0]), "utf8"), old, "the copy is the file as 0.6 left it");
     same(store.exams()[0].name, "Alt", "the 0.6 exam opens");
