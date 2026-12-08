@@ -30,7 +30,7 @@ answers around it were written by Claude Opus 5.5 through Claude Code in a real 
 
 ## What it does
 
-New in 0.8 (test build, not released):
+New in 0.8:
 
 - **The learning path.** An exam now opens to short rounds where nearly every card is a question:
   you answer first, the explanation comes after your answer. Your AI writes the rounds from your
