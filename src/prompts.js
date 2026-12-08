@@ -339,7 +339,7 @@ module.exports = { languageLine, BITES_RULES, SEE_SYSTEM, SEE, seeTask, SYSTEM, 
 // ---- 0.8: the learning path (rounds of guess-first steps, a mock exam, a cheat sheet), taught the
 // way a hand-made reference trainer did. The shapes are in src/course.js (ROUND, FINISH).
 const COURSE_TEACHING = `How the round teaches (the student may know nothing about the subject yet):
-- Guess first, then know. Almost every step is a question the student answers before any theory is shown. The theory comes after the answer, in "why": 1 to 3 short sentences that teach the point even to someone who only guessed, with the key facts in **bold**. No step only shows text, except at most one "card" per round: a short memory aid (a mnemonic made of first letters, a 4 to 6 line overview of a list). Use a card only where it really helps to remember a list.
+- Guess first, then know. After the short explanation ("intro"), almost every step is a question the student answers before the step's own theory is shown. That theory comes after the answer, in "why": 1 to 3 short sentences that teach the point even to someone who only guessed, with the key facts in **bold**. No step only shows text, except at most one "card" per round: a short memory aid (a mnemonic made of first letters, a 4 to 6 line overview of a list). Use a card only where it really helps to remember a list.
 - The teacher's own tasks first. Where the material holds tasks of a worksheet or a book (numbered exercises, a gap text with its word list, true or false items, sorting tasks, a text with hidden false statements, a source to analyse), copy them word for word as steps of the matching type and say where they come from at the start of "q" (for example "Worksheet, task 3: ..."). A text with hidden false statements becomes a "hunt" step with every sentence of the original text, in order, and a "fix" for every false one.
 - Pick the type by what the exam will ask: "pairs" for term and meaning, and for term and person (4 to 6 pairs); "recall" for every list the objectives expect the student to know by heart ("name the five ..."), with generous keys; "match" to sort examples or statements into 2 to 5 categories (5 to 8 rows); "order" for a chain, a process or a sentence to put together; "gap" for the key sentences; "mc" with plausible wrong options taken from typical mistakes; "multi" for "which of these reasons apply"; "hunt" for false statements; and one "write" for each objective that asks to explain, compare or give reasons, as the exam would ask it, with a strict rubric and a model answer.
 - Mix the types, start easy, never two steps of the same type in a row unless the material asks for it.
@@ -360,14 +360,24 @@ const COURSE_FIELDS = `Fields of a step (one flat object for every type; fill on
 - "book" and "page": the marker of the text a step is taken from ([[book n, page p]]), 0 and 0 when none fits.
 - "points": 0 here.`;
 
+// 0.8.1: every round opens with a short explanation («Kurz erklärt»), so a student who knows nothing
+// about the topic does not have to gamble on the questions.
+const introWords = (minutes) => (minutes >= 2 ? "200 to 300 words" : "120 to 180 words");
+const COURSE_INTRO = (minutes, written) => `"intro": the short explanation the student reads before the round's first question. The student may know nothing about the topic yet; without it they would have to guess every question.
+- It explains everything ${written ? "the round's steps" : "the steps you write below"} test, so that someone who knew nothing before can answer them after reading it: every name, date, term, list and reason a step asks for is in it.${written ? "" : " Write it first, then write the steps so that they test what it explains."}
+- About ${introWords(minutes)}, ${minutes} minute${minutes > 1 ? "s" : ""} of reading. Plain words, short sentences, talk to the student directly (informal: "du" in German, never "Sie"). Start with the matter itself, no "in this round you will learn", no filler.
+- Only facts from the material. Nothing the material does not say, even when it is generally known.
+- Explain the facts behind the teacher's tasks, but do not write out their solutions word for word (the sentences of a gap text, the corrections of a text with false statements).
+- "title": what it explains, in a few words. "blocks": 3 to 6 short blocks in the order of the round. Each block: "title" (a short heading, or ""), "text" (1 to 4 short sentences; a line break starts a new line, an empty line a new paragraph; the key terms in **bold**), "table" (only where an overview or a comparison helps: first row = the headings, 2 to 4 columns, at most 6 rows; else []), "merke" (true for exactly one block: the one thing to remember, or the typical trap; shown as a yellow box; false for the others).`;
+
 function courseLanguage(langs = [], swiss = false) {
   const name = LANG_NAMES[langs[0]] || "";
   return `${name ? `Content language: ${name}. Write every text the student reads in it.` : "Write in the language most of the material is written in."}${swiss ? " Swiss spelling: never ß, always ss." : ""}`;
 }
 
-function courseRoundTask({ exam, topic, round, rounds, others, objectives, cover, minutes, steps, langs, swiss, taken = [] }) {
-  return `Task: one round of the learning path.
-Exam: "${exam.name}". This is round ${round} of ${rounds}: "${topic.title}". It gets about ${minutes} minutes: write ${steps} to ${steps + 2} steps (a step takes about 1 to 2 minutes, a "write" step 3 to 4).
+function courseRoundTask({ exam, topic, round, rounds, others, objectives, cover, minutes, introMinutes = 2, steps, langs, swiss, taken = [] }) {
+  return `Task: one round of the learning path: first a short explanation, then the steps.
+Exam: "${exam.name}". This is round ${round} of ${rounds}: "${topic.title}". It gets about ${minutes} minutes, the explanation included (about ${introMinutes} min to read): write ${steps} to ${steps + 2} steps for the rest (a step takes about 1 to 2 minutes, a "write" step 3 to 4).
 ${others.length ? `The other rounds are about: ${others.map((o) => `"${o}"`).join(", ")}. Leave their content to them, also the teacher's tasks that belong to them.\n` : ""}The learning objectives of the exam (number: text):
 ${objectives.map((o, i) => `${i}: ${o}`).join("\n")}
 This round must cover objective(s) ${cover.length ? cover.join(", ") : "of its topic"}.
@@ -376,7 +386,18 @@ ${COURSE_TEACHING}
 
 "title": a short name for the round (2 to 4 words, may be playful but must say what it is about). "sub": what it is about, in one short line.
 
+${COURSE_INTRO(introMinutes, false)}
+
 ${COURSE_FIELDS}
+${courseLanguage(langs, swiss)}`;
+}
+
+/** 0.8.1: only the explanation, for a round of a course made before there were explanations. */
+function courseIntroTask({ exam, title, sub, round, rounds, minutes, langs, swiss }) {
+  return `Task: the short explanation that opens one round of the learning path.
+Exam: "${exam.name}". Round ${round} of ${rounds}: "${title}"${sub ? ` (${sub})` : ""}. Between <round> and </round> above are the round's steps, each with its right answer: the student answers them right after reading the explanation. The other material above is what the round was written from; take the facts from it, and from the steps' answers and explanations.
+
+${COURSE_INTRO(minutes, true)}
 ${courseLanguage(langs, swiss)}`;
 }
 
@@ -392,4 +413,4 @@ ${COURSE_FIELDS.replace('- "points": 0 here.', '- "points": the points of the ta
 ${courseLanguage(langs, swiss)}`;
 }
 
-module.exports = Object.assign(module.exports, { courseRoundTask, courseFinishTask });
+module.exports = Object.assign(module.exports, { courseRoundTask, courseFinishTask, courseIntroTask });

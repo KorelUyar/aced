@@ -1454,6 +1454,19 @@ Object.assign(STRINGS.en, {
   lp_leftP: "They stay on the list. Once more?",
   lp_emptyP: "The list is empty.",
   lp_again: "Once more",
+  // 0.8.1: a short explanation before every round
+  stage_intros: (n, total) => `Writing the explanations: round ${n} of ${total} …`,
+  err_noIntro: "Your AI wrote no explanation that could be used. Try again, or choose another model in the settings.",
+  lp_tag_intro: "Understand first",
+  lp_labelIntro: (n, title, m) => `Round ${n} · ${title} · In short · about ${m} min to read`,
+  lp_introAfter: (n) => `Then come ${n} question${n === 1 ? "" : "s"} on it. You can open this explanation again at the top at any time during the questions.`,
+  lp_introGo: "Got it – let’s go",
+  lp_introBack: "Back to the questions",
+  lp_ex: "Explanation",
+  lp_exTitle: "Read this round’s explanation again",
+  lp_introOffer: "New: a short explanation before every round, so you know the topic before the questions come.",
+  lp_introBtn: "Add the explanations",
+  lp_introCost: (n) => `one AI request per round (${n}); your progress stays`,
 });
 
 Object.assign(STRINGS.de, {
@@ -1577,6 +1590,19 @@ Object.assign(STRINGS.de, {
   lp_leftP: "Die bleiben in der Liste. Nochmals?",
   lp_emptyP: "Die Liste ist leer.",
   lp_again: "Nochmals",
+  // 0.8.1: vor jeder Runde eine kurze Erklärung
+  stage_intros: (n, total) => `Schreibe die Erklärungen: Runde ${n} von ${total} …`,
+  err_noIntro: "Deine KI hat keine Erklärung geschrieben, die sich brauchen lässt. Versuch es nochmals oder wähle in den Einstellungen ein anderes Modell.",
+  lp_tag_intro: "Erst verstehen",
+  lp_labelIntro: (n, title, m) => `Runde ${n} · ${title} · Kurz erklärt · ca. ${m} min lesen`,
+  lp_introAfter: (n) => `Danach kommen ${n} ${n === 1 ? "Frage" : "Fragen"} dazu. Die Erklärung kannst du während der Fragen oben jederzeit wieder öffnen.`,
+  lp_introGo: "Verstanden – los geht’s",
+  lp_introBack: "Zurück zu den Fragen",
+  lp_ex: "Erklärung",
+  lp_exTitle: "Erklärung zu dieser Runde nochmals lesen",
+  lp_introOffer: "Neu: vor jeder Runde eine kurze Erklärung, damit du das Thema kennst, bevor die Fragen kommen.",
+  lp_introBtn: "Erklärungen ergänzen",
+  lp_introCost: (n) => `eine KI-Anfrage pro Runde (${n}); dein Fortschritt bleibt`,
 });
 
 const APP = window.aced?.name || "";

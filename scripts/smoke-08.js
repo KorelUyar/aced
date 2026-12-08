@@ -9,6 +9,10 @@
 // - The progress is saved through the main process and is there after the window reloads.
 // - A step's page opens the book beside it; the cheat sheet; the keys 1–9, Enter, Esc.
 // - Light and dark, a small and a large window: nothing runs out of the window, no errors.
+// - 0.8.1: every round opens with its explanation («Kurz erklärt»), Enter goes on to the first
+//   question, a step opens it again and leads back; narrow (the book beside it) its wide table
+//   stacks. A course from 0.8.0 (no explanations) plays as before and offers to add them: one
+//   request per round (the Claude stand-in), the progress stays.
 const { app, nativeTheme } = require("electron");
 const fs = require("fs");
 const os = require("os");
@@ -78,7 +82,9 @@ app.whenReady().then(async () => {
     fs.copyFileSync(made, require("../src/files").pdfPath(hash));
     const course = require("../src/course").clean(raw, { materialOf: (m, p) => ({ material: m, page: p }) });
     course.rounds[0].steps[0].src = { material: "m1", page: 2 };
+    let sampleHash = null;
     require("../src/store").change("sample-math", (e) => {
+      sampleHash = e.materials.find((m) => m.id === "m1").hash;
       e.materials.find((m) => m.id === "m1").hash = hash;
       e.course = course;
       e.learn = null;
@@ -103,9 +109,23 @@ app.whenReady().then(async () => {
     await click("#toLearn");
     await until(`!!document.querySelector('.lp-hero')`);
 
-    // ---- keys: Enter starts, 1–9 answer, Esc goes back
+    // ---- 0.8.1: a course with explanations: Start leads to the first one, nothing to add
+    ok(!(await has(".lp-introoffer")), "a course with explanations offers none to add");
+    ok(await js(`document.querySelector('.lp-hero [data-next]').dataset.go === 'r1:intro'`), "Start leads to the first round's explanation");
+    ok(await js(`document.querySelector('.lp-rounds li button').dataset.go === 'r1:intro'`), "so does the first round in the list");
+
+    // ---- keys: Enter starts (with the explanation), Enter again to the first question, 1–9 answer, Esc goes back
     await key("Enter");
-    await until(`window.__learn.current().rid === 'r1'`);
+    await until(`window.__learn.current().view === 'intro' && window.__learn.current().rid === 'r1'`);
+    ok(await js(`/^Runde 1 · .+ · Kurz erklärt · ca\\. [1-3] min lesen$/.test(document.querySelector('.lp-intro .lp-label').textContent) && document.querySelector('.lp-intro .lp-tag').textContent === 'Erst verstehen'`), "the explanation comes first: «Kurz erklärt», its reading time");
+    ok(await js(`document.querySelectorAll('.lp-introbody .ib').length >= 3 && !!document.querySelector('.lp-introbody .ib.merke h3') && document.querySelector('.lp-intro h2').textContent.length > 3`), "its title, its blocks and the yellow box");
+    ok(await js(`/^Danach kommen \\d+ Fragen dazu/.test(document.querySelector('.lp-intro > .lp-small').textContent) && document.querySelector('[data-act]').textContent === 'Verstanden – los geht’s'`), "how many questions follow; «Verstanden – los geht’s»");
+    ok(!(await has(".lp-stepbar .lp-ex")), "on the explanation itself no button to open it");
+    ok((await overflow()).length === 0, "explanation: nothing outside the window: " + (await overflow()));
+    await key("Enter");
+    await until(`window.__learn.current().rid === 'r1' && window.__learn.current().i === 0 && !!window.__learn.current().s`);
+    ok(true, "Enter goes on to the first question");
+    ok(await js(`document.querySelector('.lp-stepbar .lp-ex').textContent.trim() === 'Erklärung'`), "a step offers its round's explanation again");
     const first = await js(`window.__learn.current().s`);
     const n = await js(`[...document.querySelectorAll('.lp-opt')].findIndex((b) => +b.dataset.j === ${first.a})`);
     await key(String(n + 1));
@@ -118,9 +138,22 @@ app.whenReady().then(async () => {
     await click(".lp-closebook");
     await sleep(200);
     ok(!(await has(".lp-side")), "and closes again");
+    // the explanation again, from the step; its button leads back to that step
+    await click(".lp-stepbar .lp-ex");
+    await until(`window.__learn.current().view === 'intro' && window.__learn.current().back`);
+    ok(await js(`document.querySelector('[data-act]').textContent === 'Zurück zu den Fragen'`), "opened from a step: «Zurück zu den Fragen»");
+    await key("Enter");
+    await until(`window.__learn.current().rid === 'r1' && window.__learn.current().i === 0 && !!window.__learn.current().s`);
+    ok(true, "Enter leads back to the step it came from");
     await key("Escape");
     await until(`!!document.querySelector('.lp-hero')`);
     ok(true, "Esc goes back to the overview");
+    ok(await js(`document.querySelector('.lp-hero [data-next]').dataset.go === 'r1:1'`), "read once, Continue goes to the next question, not to the explanation");
+    await js(`window.__learn.intro('r1')`);
+    await until(`window.__learn.current().view === 'intro'`);
+    await key("Escape");
+    await until(`!!document.querySelector('.lp-hero')`);
+    ok(true, "Esc on the explanation goes back to the overview too");
 
     // ---- every step, some wrong on purpose
     await click(".lp-hero [data-go]");
@@ -139,6 +172,8 @@ app.whenReady().then(async () => {
     await sleep(900);
     const saved = await js(`window.aced.state().then((s) => s.exams.find((e) => e.id === 'sample-math').learn)`);
     ok(saved && Object.keys(saved.steps).length === steps + 1 && saved.wrong.length === WRONG.length - 1 && saved.mock && saved.mock.max === 46, `progress saved: ${saved && Object.keys(saved.steps).length} steps, ${saved && saved.wrong.length} mistakes, mock ${saved && saved.mock && saved.mock.points}/46`);
+    const read = saved ? Object.keys(saved.seen).filter((k) => k.endsWith(":intro")).sort() : [];
+    ok(read.join() === course.rounds.map((r) => r.id + ":intro").sort().join(), "every round's «Weiter» led to its explanation, each saved as read: " + read.join(" "));
     win.webContents.reload();
     await until(`!!window.__nav`);
     await js(`window.__nav({ name: 'exam', id: 'sample-math' })`);
@@ -195,10 +230,92 @@ app.whenReady().then(async () => {
         ok(o.length === 0, `${theme} ${w}×${h}, ${t}: nothing outside the window ${o.join(" ")}`);
         if (t === "match") ok((await js(`getComputedStyle(document.querySelector('.lp-chips')).gridTemplateColumns.split(' ').length`)) > 1, `${theme} ${w}×${h}: the options of a row stand side by side`);
       }
+      // 0.8.1: every round's explanation
+      for (const r of course.rounds) {
+        await js(`window.__learn.intro(${JSON.stringify(r.id)})`);
+        await sleep(60);
+        const o = await overflow();
+        ok(o.length === 0, `${theme} ${w}×${h}, explanation ${r.id}: nothing outside the window ${o.join(" ")}`);
+      }
+      if (await js(`!!document.querySelector('.lp-introbody table.stack')`) === false) await js(`window.__learn.intro(${JSON.stringify(course.rounds.find((r) => /class="stack"/.test(r.intro.body)).id)})`);
+      await sleep(60);
+      ok((await js(`getComputedStyle(document.querySelector('.lp-introbody table.stack td')).display`)) === "table-cell", `${theme} ${w}×${h}: a wide table stays a table`);
+      if (theme === "dark") ok((await js(`getComputedStyle(document.querySelector('.lp-introbody .ib.merke h3') || document.body).color`)) === "rgb(242, 200, 75)", "dark: the yellow box's heading in yellow");
+      await js(`window.__learn.step('r2', 1)`);
+      await sleep(60);
+      ok(await has(".lp-stepbar .lp-ex"), `${theme} ${w}×${h}: the button to the explanation in the step bar`);
       const dark = await js(`getComputedStyle(document.body).getPropertyValue('--lp-paper').trim()`);
       ok(theme === "dark" ? dark === "#1d1c1a" : dark === "#f4f1ea", `${theme}: the paper colour`);
     }
     nativeTheme.themeSource = "system";
+
+    // ---- 0.8.1: narrow, with the book beside it: a wide table in an explanation stacks
+    nativeTheme.themeSource = "light";
+    win.setContentSize(820, 700);
+    await sleep(250);
+    await js(`window.__learn.step('r1', 0)`);
+    await sleep(80);
+    await js(`(() => { const s = window.__learn.current().s; [...document.querySelectorAll('.lp-opt')].find((b) => +b.dataset.j === s.a).click(); })()`);
+    await until(`!!document.querySelector('.lp-booklink')`);
+    await click(".lp-booklink");
+    await until(`!!document.querySelector('.lp-wrap.with-book')`, 30000);
+    const stacked = course.rounds.find((r) => /class="stack"/.test(r.intro.body));
+    await js(`window.__learn.intro(${JSON.stringify(stacked.id)})`);
+    await sleep(150);
+    ok((await js(`document.querySelector('.lp').getBoundingClientRect().width`)) < 520, "the book beside it: the learning path is narrow");
+    ok((await js(`getComputedStyle(document.querySelector('.lp-introbody table.stack td')).display`)) === "block" && (await js(`getComputedStyle(document.querySelector('.lp-introbody table.stack tr')).display`)) === "none", "narrow: the wide table stacks its rows, its heading row hidden");
+    let o = await overflow();
+    ok(o.length === 0, "narrow with the book: the explanation stays inside " + o.join(" "));
+    await js(`window.__learn.step('r1', 1)`);
+    await sleep(80);
+    o = await overflow();
+    ok(o.length === 0, "narrow with the book: the step bar with its button stays inside " + o.join(" "));
+    await click(".lp-closebook");
+    await sleep(150);
+
+    // ---- 0.8.1: a course from 0.8.0 (no explanations): plays as before, offers to add them
+    win.setContentSize(1280, 860);
+    const plainCourse = JSON.parse(JSON.stringify(course));
+    plainCourse.id = "course-from-080-test";
+    plainCourse.rounds.forEach((r) => delete r.intro);
+    require("../src/store").change("sample-math", (e) => {
+      e.course = plainCourse;
+      e.learn = null;
+      // the sample's own book again (the PDF made above has no text yet: reading it would be a long OCR, beside the point here)
+      e.materials.find((m) => m.id === "m1").hash = sampleHash;
+    });
+    win.webContents.reload();
+    await until(`!!window.__nav`);
+    await js(`window.aced.setSettings({ ai: { provider: "claudeCode" } })`);
+    await js(`window.__nav({ name: 'exam', id: 'sample-math' })`);
+    await until(`!!document.querySelector('.lp-hero')`);
+    ok(await has(".lp-introoffer [data-intros]"), "a course without explanations offers to add them");
+    ok(await js(`/eine KI-Anfrage pro Runde \\(8\\)/.test(document.querySelector('.lp-introoffer').textContent)`), "with what it costs: one request per round (8)");
+    ok((await overflow()).length === 0, "home with the offer: nothing outside the window");
+    ok(await js(`document.querySelector('.lp-hero [data-next]').dataset.go === 'r1:0'`), "without explanations Start goes straight to the first question");
+    await key("Enter");
+    await until(`window.__learn.current().rid === 'r1' && window.__learn.current().i === 0`);
+    ok(!(await has(".lp-stepbar .lp-ex")), "and a step has no button to an explanation");
+    await js(`(() => { const s = window.__learn.current().s; [...document.querySelectorAll('.lp-opt')].find((b) => +b.dataset.j === s.a).click(); })()`);
+    await until(`!document.querySelector('.lp-fb').hidden`);
+    await key("Escape");
+    await until(`!!document.querySelector('.lp-hero')`);
+    await sleep(900);
+    await click(".lp-introoffer [data-intros]");
+    await until(`window.aced.state().then((s) => { const e = s.exams.find((x) => x.id === 'sample-math'); return e.course.rounds.every((r) => r.intro) && !s.runs['sample-math']; })`, 60000);
+    await until(`!!document.querySelector('.lp-hero') && !document.querySelector('.lp-introoffer')`);
+    ok(true, "«Erklärungen ergänzen»: every round gets one (the Claude stand-in), the offer is gone");
+    const after = await js(`window.aced.state().then((s) => s.exams.find((x) => x.id === 'sample-math'))`);
+    ok(after.course.id === "course-from-080-test" && after.course.rounds.every((r, i) => JSON.stringify(r.steps) === JSON.stringify(plainCourse.rounds[i].steps) && r.minutes === plainCourse.rounds[i].minutes), "the same course: steps and minutes unchanged");
+    ok(after.learn && after.learn.steps["r1:0"] && after.learn.steps["r1:0"].best === 1, "the progress stays");
+    ok(await js(`document.querySelector('.lp-hero [data-next]').dataset.go === 'r1:intro'`), "Continue now leads to the first round's explanation");
+    await key("Enter");
+    await until(`window.__learn.current().view === 'intro'`);
+    ok(await js(`document.querySelector('.lp-intro h2').textContent === 'Kurz erklärt (Stand-in)' && !!document.querySelector('.lp-introbody .ib.merke') && !!document.querySelector('.lp-introbody table.stack')`), "the new explanation shows, as blocks with the yellow box and a table");
+    ok(await js(`document.querySelector('[data-act]').textContent === 'Verstanden – los geht’s'`), "not read yet: «Verstanden – los geht’s», also in a round already begun");
+    await key("Enter");
+    await until(`window.__learn.current().rid === 'r1' && window.__learn.current().i === 1`);
+    ok(true, "and on at the first open question");
 
     ok(!errors.length, "no errors in the window: " + errors.join(" | "));
   } catch (err) {

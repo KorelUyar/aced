@@ -17,11 +17,14 @@
 //   write  { q, rubric, model, why? }                write, then mark yourself against a strict list
 //   card   { title, body }                           a short memory aid (only where it is worth it)
 // Every step may carry lz (a learning objective id), points (mock exam) and src { material, page }.
-// Rich fields (why, model, card body, the cheat sheet) are safe HTML from a short allowlist;
-// every other field is plain text that the player escapes.
+// 0.8.1: a round may open with intro { minutes 1–3, title, body }: a short explanation of
+// everything its questions test, read before the first question (the reference trainer's
+// «Kurz erklärt»). A course without intros (made by 0.8.0) plays as before.
+// Rich fields (why, model, card body, intro body, the cheat sheet) are safe HTML from a short
+// allowlist; every other field is plain text that the player escapes.
 
 const TYPES = ["mc", "multi", "match", "pairs", "order", "gap", "hunt", "recall", "write", "card"];
-const MAX = { q: 600, opt: 300, item: 400, why: 1500, model: 2500, body: 3000, title: 160, sub: 200, key: 40, name: 120, sent: 500, fix: 500, rubric: 240, spick: 20000, lz: 400 };
+const MAX = { q: 600, opt: 300, item: 400, why: 1500, model: 2500, body: 3000, intro: 6000, title: 160, sub: 200, key: 40, name: 120, sent: 500, fix: 500, rubric: 240, spick: 20000, lz: 400 };
 
 const plain = (v, max) =>
   typeof v === "string"
@@ -39,7 +42,8 @@ const unique = (list) => new Set(list.map((x) => x.toLowerCase())).size === list
 
 const TAGS = new Set(["b", "strong", "i", "em", "s", "u", "br", "p", "ol", "ul", "li", "div", "h3", "h4", "small", "sub", "sup", "section", "table", "thead", "tbody", "tr", "th", "td", "code"]);
 const VOID = new Set(["br"]);
-const CLASSES = new Set(["pillars", "groups", "small"]);
+// ib / merke / stack: the blocks of a round's explanation, its one yellow box, a table that stacks when narrow
+const CLASSES = new Set(["pillars", "groups", "small", "ib", "merke", "stack"]);
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", nbsp: " " };
 const decode = (s) => s.replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, e) => ENTITIES[e]);
 const escape = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -81,8 +85,10 @@ function richHtml(src) {
       out.push(`<${name}>`);
       continue;
     }
-    const cls = /\bclass\s*=\s*["']?([a-z-]+)["']?/i.exec(m[3] || "");
-    out.push(cls && CLASSES.has(cls[1]) ? `<${name} class="${cls[1]}">` : `<${name}>`);
+    // a class (or several) from the short list stays, every other attribute goes
+    const attr = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(m[3] || "");
+    const cls = attr ? [...new Set((attr[1] ?? attr[2] ?? attr[3]).split(/\s+/).filter((c) => CLASSES.has(c)))] : [];
+    out.push(cls.length ? `<${name} class="${cls.join(" ")}">` : `<${name}>`);
     open.push(name);
   }
   if (last < src.length) text(src.slice(last));
@@ -232,6 +238,40 @@ function cleanSteps(list, ctx, dropped = []) {
   return out;
 }
 
+// ------------------------------------------------------------ a round's explanation (0.8.1)
+
+const wordsOf = (html) => String(html || "").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+/** About how long the explanation takes to read: 120 words a minute (new material, read to understand), 1 to 3. */
+const readMinutes = (words) => Math.max(1, Math.min(3, Math.round(words / 120)));
+
+/**
+ * A round's explanation as the player shows it, or null: { minutes 1–3, title, body (safe HTML) }.
+ * Without a title of its own it takes the round's. Fewer than 8 words explain nothing: dropped.
+ */
+function cleanIntro(x, roundTitle = "") {
+  if (!x || typeof x !== "object") return null;
+  const body = rich(x.body, MAX.intro);
+  const words = wordsOf(body);
+  if (words < 8) return null;
+  const title = plain(x.title, MAX.title) || roundTitle;
+  if (!title) return null;
+  const minutes = Number.isInteger(x.minutes) ? Math.max(1, Math.min(3, x.minutes)) : readMinutes(words);
+  return { minutes, title, body };
+}
+
+/** The same course with an explanation for the rounds that had none (`intros`: round id → intro); progress keys stay. */
+function withIntros(course, intros) {
+  if (!course || !intros) return course;
+  return {
+    ...course,
+    rounds: course.rounds.map((r) => {
+      if (r.intro || !intros[r.id]) return r;
+      const intro = cleanIntro(intros[r.id], r.title);
+      return intro ? { ...r, intro } : r;
+    }),
+  };
+}
+
 // ------------------------------------------------------------ a whole course
 
 /**
@@ -256,7 +296,9 @@ function clean(raw, { materialOf = null, dropped = [] } = {}) {
     const steps = cleanSteps(r.steps, ctx, dropped);
     if (!steps.some((s) => s.t !== "card")) continue;
     const topic = safeId(r.topic);
-    rounds.push({ id, title: plain(r.title, MAX.title) || `${rounds.length + 1}`, sub: plain(r.sub, MAX.sub), minutes: intIn(r.minutes, 1, 120) || Math.max(3, Math.round(steps.length * 1.5)), steps, ...(topic ? { topic } : {}) });
+    const title = plain(r.title, MAX.title) || `${rounds.length + 1}`;
+    const intro = cleanIntro(r.intro, title);
+    rounds.push({ id, title, sub: plain(r.sub, MAX.sub), minutes: intIn(r.minutes, 1, 120) || Math.max(3, Math.round(steps.length * 1.5)), ...(intro ? { intro } : {}), steps, ...(topic ? { topic } : {}) });
   }
   if (!rounds.length) return null;
   let mock = null;
@@ -321,7 +363,12 @@ const STEP = obj({
   book: n,
   page: n,
 });
-const ROUND = obj({ title: s, sub: s, steps: arr(STEP) });
+// 0.8.1: the explanation before the questions, as blocks (the app makes the HTML): a heading, short
+// paragraphs with **bold** key terms, a small table where it helps, one of them the yellow «Merke» box.
+const INTRO = obj({ title: s, blocks: arr(obj({ title: s, text: s, table: arr(arr(s)), merke: b })) });
+// the intro comes before the steps: the model writes it first, the questions then test what it explains
+const ROUND = obj({ title: s, sub: s, intro: INTRO, steps: arr(STEP) });
+const INTRO_ONLY = obj({ intro: INTRO });
 const FINISH = obj({
   mock: obj({ title: s, sub: s, note: s, steps: arr(STEP) }),
   spick: arr(obj({ title: s, lines: arr(s), table: arr(arr(s)) })),
@@ -377,6 +424,36 @@ function spickHtml(sections) {
     .join("");
 }
 
+/** A round's explanation from the model's blocks: { title, body } as safe HTML (one yellow box at most), or null. */
+function introFromModel(x) {
+  if (!x || typeof x !== "object") return null;
+  const line = (v) => escape(plain(v, 700)).replace(/\*\*([^*<>]{1,200}?)\*\*/g, "<b>$1</b>");
+  let merke = false;
+  const body = (Array.isArray(x.blocks) ? x.blocks.slice(0, 8) : [])
+    .map((bl) => {
+      if (!bl || typeof bl !== "object") return "";
+      const title = plain(bl.title, MAX.title);
+      // a blank line starts a new paragraph, a line break a new line
+      const paras = (typeof bl.text === "string" ? bl.text : "")
+        .split(/\n\s*\n/)
+        .map((p) => p.split("\n").map(line).filter(Boolean).slice(0, 12).join("<br>"))
+        .filter(Boolean)
+        .slice(0, 6);
+      const rows = (Array.isArray(bl.table) ? bl.table : []).filter((r) => Array.isArray(r) && r.length >= 2).slice(0, 9);
+      const cols = rows.length ? Math.min(4, rows[0].length) : 0;
+      const table =
+        rows.length >= 2
+          ? `<table${cols >= 3 ? ' class="stack"' : ""}>${rows.map((r, i) => `<tr>${Array.from({ length: cols }, (_, k) => (i === 0 ? `<th>${line(r[k])}</th>` : `<td>${line(r[k])}</td>`)).join("")}</tr>`).join("")}</table>`
+          : "";
+      if (!title && !paras.length && !table) return "";
+      const yellow = Boolean(bl.merke) && !merke;
+      if (yellow) merke = true;
+      return `<div class="ib${yellow ? " merke" : ""}">${title ? `<h3>${escape(title)}</h3>` : ""}${paras.map((p) => `<p>${p}</p>`).join("")}${table}</div>`;
+    })
+    .join("");
+  return body ? { title: x.title, body } : null;
+}
+
 // ------------------------------------------------------------ grades and readiness
 
 /** The grade for a share of the points (0..1) on the exam's scale, as the app shows it elsewhere. */
@@ -401,6 +478,7 @@ function budgetOf(minutesTotal, shares) {
 // ------------------------------------------------------------ the person's progress
 
 const KEY = /^[A-Za-z0-9_-]{1,32}:\d{1,3}$/;
+const INTRO_KEY = /^[A-Za-z0-9_-]{1,32}:intro$/; // 0.8.1: a round's explanation was read (in `seen` only)
 const share = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(1, Math.round(v * 1000) / 1000)) : 0);
 const count = (v, hi) => (Number.isInteger(v) && v >= 0 ? Math.min(v, hi) : 0);
 
@@ -413,8 +491,9 @@ function cleanLearn(l, course) {
     if (!KEY.test(k) || !known.has(k) || !v || typeof v !== "object") continue;
     steps[k] = { best: share(v.best), last: share(v.last), n: count(v.n, 9999) };
   }
+  const intros = new Set(course.rounds.filter((r) => r.intro).map((r) => `${r.id}:intro`));
   const seen = {};
-  for (const k of Object.keys(l.seen && typeof l.seen === "object" ? l.seen : {}).slice(0, 2000)) if (KEY.test(k) && known.has(k)) seen[k] = 1;
+  for (const k of Object.keys(l.seen && typeof l.seen === "object" ? l.seen : {}).slice(0, 2000)) if ((KEY.test(k) && known.has(k)) || (INTRO_KEY.test(k) && intros.has(k))) seen[k] = 1;
   const m = l.mock && typeof l.mock === "object" ? l.mock : null;
   return {
     v: 1,
@@ -429,4 +508,4 @@ function cleanLearn(l, course) {
   };
 }
 
-module.exports = { cleanLearn, TYPES, STEP, ROUND, FINISH, rich, cleanStep, cleanSteps, clean, fromModel, spickHtml, gradeOf, budgetOf };
+module.exports = { cleanLearn, TYPES, STEP, ROUND, FINISH, INTRO_ONLY, rich, cleanStep, cleanSteps, clean, cleanIntro, withIntros, introFromModel, readMinutes, wordsOf, fromModel, spickHtml, gradeOf, budgetOf };

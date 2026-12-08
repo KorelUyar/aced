@@ -1231,6 +1231,26 @@ handle("course:build", (id) =>
   }),
 );
 
+/**
+ * 0.8.1: a short explanation before every round of a learning path that has none yet (made by
+ * 0.8.0), without building the course anew: one request per round. The steps, their progress
+ * and the minutes stay as they are; only the rounds that got an explanation change.
+ */
+handle("course:intros", (id) =>
+  run(id, "course", async (signal, say) => {
+    const exam = store.exam(id);
+    if (!exam || !exam.course) throw coded("unknown");
+    await ensureTexts(id, signal, say);
+    say({ stage: "intros", done: 0, total: exam.course.rounds.filter((r) => !r.intro).length || 1 });
+    const intros = await engine.writeIntros(store.exam(id), exam.course, { onRound: (done, total) => say({ stage: "intros", done, total }) }, tracked(id, signal));
+    store.change(id, (e) => {
+      // the same course still (nothing else runs for this exam meanwhile, but never mix two courses)
+      if (e.course && e.course.id === exam.course.id) e.course = courseModel.withIntros(e.course, intros);
+    });
+    return view(id);
+  }),
+);
+
 /** The learning path before the last rebuild, with its progress, comes back. */
 handle("course:undo", (id) => {
   if (runs.has(id)) throw coded("busy");

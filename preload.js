@@ -142,6 +142,7 @@ contextBridge.exposeInMainWorld("aced", {
   // 0.8: the learning path (rounds, mock exam, cheat sheet) and the person's progress on it.
   buildCourse: (id) => call("course:build", id),
   undoCourse: (id) => call("course:undo", id),
+  addIntros: (id) => call("course:intros", id), // 0.8.1
   saveLearn: (id, learn) => call("learn:save", id, learn),
   judge: (id, key, questionId, right) => call("set:judge", id, key, questionId, right),
 });

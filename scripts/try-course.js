@@ -134,6 +134,13 @@ app.whenReady().then(async () => {
       await js(`window.__nav({ name: 'exam', id: ${JSON.stringify(id)} })`);
       await until(`!!document.querySelector('.lp-hero')`);
       await shot(`home-${theme}.png`);
+      // 0.8.1: the first round's explanation, read before its questions
+      if (c.rounds[0].intro) {
+        await js(`window.__learn.intro(${JSON.stringify(c.rounds[0].id)})`);
+        await shot(`intro-${theme}.png`);
+        await js(`document.querySelector('.lp-main').scrollTo(0, 1e6)`);
+        await shot(`intro-end-${theme}.png`);
+      }
       for (const t of ["mc", "pairs", "hunt", "recall", "match", "gap", "order", "write", "card", "multi"]) {
         const at = firstOf(t);
         if (!at) continue;

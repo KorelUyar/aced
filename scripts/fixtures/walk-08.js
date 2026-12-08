@@ -1,5 +1,5 @@
 // The walk through a learning path, run inside the window (smoke-08.js, shots-08.js): every step
-// answered from its own data, the steps in `wrong` answered wrong on purpose. Returns
+// answered from its own data (a round's explanation read on the way), the steps in `wrong` answered wrong on purpose. Returns
 // [[key, type, feedback class], ...]. Kept as text: it is sent with executeJavaScript.
 module.exports = String.raw`async (wrong = [], stopAt = null, onlyRounds = null) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -9,6 +9,8 @@ module.exports = String.raw`async (wrong = [], stopAt = null, onlyRounds = null)
   const log = [];
   for (let guard = 0; guard < 160; guard++) {
     const c = window.__learn.current();
+    // 0.8.1: a round's explanation comes first: read it, then on to the questions
+    if (c.view === "intro") { if (stopAt && c.rid + ":intro" === stopAt) return log; q("[data-act]").click(); await sleep(20); continue; }
     if (!c.s) break;
     const k = c.rid + ":" + c.i;
     if (stopAt && k === stopAt) return log;

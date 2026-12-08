@@ -1,7 +1,8 @@
 // 0.8: the learning path, played the way the hand-made reference trainer plays it. A home with
 // one big button, the time against the person's budget, the rounds and the learning objectives;
 // then one step at a time: the question first, the explanation after the answer; wrong ones come
-// back in «review»; a mock exam with a grade on the exam's scale; a one-page cheat sheet. The
+// back in «review»; a mock exam with a grade on the exam's scale; a one-page cheat sheet. Since
+// 0.8.1 a round opens with a short explanation («Kurz erklärt») where the course has one. The
 // course is written by the person's AI (src/course.js checks it); rich fields arrive as safe HTML
 // from a short allowlist.
 //
@@ -9,7 +10,7 @@
 // is the build screen and the book beside it.
 import katex from "./vendor/katex/katex.mjs";
 import { html, useState, useEffect, useRef, RunNote, materialOf, printed } from "./bits.js";
-import { t, lang, errorText } from "./i18n.js";
+import { t, lang, errorText, errorCode } from "./i18n.js";
 import { Book } from "./book.js";
 
 const api = window.aced;
@@ -64,12 +65,14 @@ const pass = (g, scale) => (scale === "pct" ? g >= 60 : scale === "de" ? g <= 4 
 
 const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
 const CROSS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+const BOOK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>`;
 
 // ------------------------------------------------------------------ the player (plain DOM)
 
 /**
  * Mounts the player in `root`. opts: { course, learn, scale, date, examName, save(learn),
- * openBook(src), rebuild(), undo (bool), undoCourse(), toPlan() }. Returns { destroy() }.
+ * openBook(src), rebuild(), undo (bool), undoCourse(), toPlan(), addIntros() → Promise, busy() }.
+ * Returns { destroy() }.
  */
 export function mountPlayer(root, opts) {
   const C = opts.course;
@@ -87,6 +90,10 @@ export function mountPlayer(root, opts) {
     return r && r.steps[+i] ? { r, i: +i, s: r.steps[+i] } : null;
   };
   const scored = (s) => s.t !== "card";
+  // 0.8.1: a round's explanation; read once, it is `seen` under "<round>:intro" (the steps' keys stay)
+  const ikey = (r) => `${r.id}:intro`;
+  /** Where a round starts: its explanation while it is unread, else the step. */
+  const entry = (r, i) => (r.intro && !S.seen[ikey(r)] ? ikey(r) : `${r.id}:${i}`);
 
   const fresh = () => ({ v: 1, updated: 0, steps: {}, wrong: [], combo: 0, best: 0, secs: 0, mock: null, seen: {} });
   let S = Object.assign(fresh(), opts.learn || {});
@@ -140,7 +147,8 @@ export function mountPlayer(root, opts) {
   let lastAct = Date.now();
   let inSteps = false;
   const act = () => (lastAct = Date.now());
-  ["pointerdown", "keydown", "input"].forEach((e) => root.addEventListener(e, act, true));
+  const ACTS = ["pointerdown", "keydown", "input"];
+  ACTS.forEach((e) => root.addEventListener(e, act, true));
   const clock = setInterval(() => {
     if (document.hidden || !inSteps || Date.now() - lastAct > 90000 || !root.isConnected) return;
     S.secs = (S.secs || 0) + 1;
@@ -167,9 +175,10 @@ export function mountPlayer(root, opts) {
     draw();
   };
   function draw() {
-    inSteps = view.name === "step";
+    inSteps = view.name === "step" || view.name === "intro"; // reading counts as learning time
     root.dataset.view = view.name;
     if (view.name === "home") home();
+    else if (view.name === "intro") intro(view);
     else if (view.name === "spick") spick();
     else if (view.name === "review") review();
     else if (view.name === "step") play(view);
@@ -190,8 +199,9 @@ export function mountPlayer(root, opts) {
     const wrong = S.wrong.filter(stepOf);
     const rdy = readiness();
     const cardsWord = (k) => L("cards", k);
+    const lacking = ROUNDS.filter((r) => !r.intro).length; // a course from 0.8.0: rounds without an explanation
     const primary = n
-      ? `<button class="lp-btn primary big" data-next data-go="${n.r.id}:${n.i}">${esc(started ? L("cont") : L("start"))}<span>${esc(n.r.id === "mock" ? L("mock") : L("roundN", ROUNDS.indexOf(n.r) + 1, n.r.title))}</span></button>`
+      ? `<button class="lp-btn primary big" data-next data-go="${entry(n.r, n.i)}">${esc(started ? L("cont") : L("start"))}<span>${esc(n.r.id === "mock" ? L("mock") : L("roundN", ROUNDS.indexOf(n.r) + 1, n.r.title))}</span></button>`
       : wrong.length
         ? `<button class="lp-btn primary big" data-next data-review>${esc(L("reviewBig"))}<span>${esc(cardsWord(wrong.length))}</span></button>`
         : `<button class="lp-btn primary big" data-next data-spick>${esc(L("spickRead"))}<span>${esc(L("spickSub"))}</span></button>`;
@@ -206,6 +216,10 @@ export function mountPlayer(root, opts) {
     ${n || wrong.length ? `<button class="lp-btn" data-spick>${esc(L("spick"))}</button>` : MOCK ? `<button class="lp-btn" data-go="mock:0">${esc(L("mockAgain"))}</button>` : ""}
   </div>
 </section>
+${lacking && opts.addIntros ? `<section class="lp-introoffer" role="note">
+  <p>${esc(L("introOffer"))}</p>
+  <p class="lp-ioline"><button class="lp-btn small" data-intros ${opts.busy && opts.busy() ? "disabled" : ""}>${esc(L("introBtn"))}</button><span class="lp-small">${esc(L("introCost", lacking))}</span></p>
+</section>` : ""}
 <section class="lp-budget">
   <div class="lp-bline"><b>${esc(L("minutes", mins))}</b> ${esc(L("learned"))} <span>${esc(left ? L("planned", left) : L("allDone"))} · ${esc(L("max", budget))}</span></div>
   <div class="lp-bar"><i style="width:${Math.min(100, (mins / budget) * 100)}%"></i><s style="left:${Math.min(100, (planned / budget) * 100)}%"></s></div>
@@ -216,7 +230,7 @@ export function mountPlayer(root, opts) {
     ${ROUNDS.map((r, k) => {
       const st = roundStats(r);
       const done = st.done >= st.total;
-      return `<li class="${done ? "done" : st.done ? "half" : ""}"><button data-go="${r.id}:${firstOpen(r)}">
+      return `<li class="${done ? "done" : st.done ? "half" : ""}"><button data-go="${entry(r, firstOpen(r))}">
         <span class="lp-num">${done ? CHECK : k + 1}</span>
         <span class="lp-rt"><b>${P(r.title)}</b><small>${P(r.sub)}</small></span>
         <span class="lp-rm">${done ? `${Math.round(st.score * 100)} %` : esc(L("minutes", r.minutes))}</span>
@@ -274,14 +288,24 @@ ${C.lz.length ? `<section class="lp-lz">
       });
     });
     $("[data-undo]")?.addEventListener("click", () => opts.undoCourse());
+    // 0.8.1: explanations for a course without them (one AI request per round; the player comes back with them)
+    $("[data-intros]")?.addEventListener("click", (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      Promise.resolve(opts.addIntros()).catch(() => {}).finally(() => b.isConnected && (b.disabled = false));
+    });
   }
 
-  root.addEventListener("click", (e) => {
+  // (taken off again in destroy(): the root stays when the course changes, e.g. explanations added)
+  const onClick = (e) => {
     const g = e.target.closest("[data-go]");
     if (g && root.contains(g)) {
       const [rid, i] = g.dataset.go.split(":");
-      return go({ name: "step", r: byId(rid), i: +i, mode: rid === "mock" ? "mock" : "round" });
+      if (i === "intro" && byId(rid)?.intro) return go({ name: "intro", r: byId(rid) });
+      return go({ name: "step", r: byId(rid), i: +i || 0, mode: rid === "mock" ? "mock" : "round" });
     }
+    // the explanation again, from a step; its button leads back to that very step
+    if (e.target.closest("[data-intro]") && view.name === "step" && view.r.intro) return go({ name: "intro", r: view.r, back: view });
     if (e.target.closest("[data-review]")) return go({ name: "review" });
     if (e.target.closest("[data-spick]")) return go({ name: "spick" });
     if (e.target.closest("[data-home]")) return go({ name: "home" });
@@ -291,7 +315,8 @@ ${C.lz.length ? `<section class="lp-lz">
       const [material, page] = book.dataset.book.split("|");
       opts.openBook({ material, page: +page });
     }
-  });
+  };
+  root.addEventListener("click", onClick);
 
   let toastT = 0;
   function toast(text, button, fn) {
@@ -329,6 +354,7 @@ ${C.lz.length ? `<section class="lp-lz">
 <div class="lp-stepbar">
   <button class="lp-x" data-home aria-label="${esc(L("overview"))}">${CROSS}</button>
   <div class="lp-segs">${Array.from({ length: segs }, (_, j) => `<i class="${j < at ? "past" : j === at ? "now" : ""}"></i>`).join("")}</div>
+  ${r.intro && ctx.mode !== "mock" ? `<button class="lp-ex" data-intro title="${esc(L("exTitle"))}">${BOOK}<span>${esc(L("ex"))}</span></button>` : ""}
 </div>
 <article class="lp-step t-${s.t}">
   <p class="lp-label">${esc(label)}</p>
@@ -410,10 +436,41 @@ ${C.lz.length ? `<section class="lp-lz">
   <p class="lp-bignum">${score} %</p>
   <p class="lp-lead">${esc(score >= 90 ? L("endHigh") : score >= 70 ? L("endMid") : L("endLow"))}</p>
   <div class="lp-cta">
-    ${nx ? `<button class="lp-btn primary big" data-go="${nx.id}:0" data-next>${esc(L("next"))}<span>${esc(L("roundN", k + 2, nx.title))}</span></button>` : MOCK ? `<button class="lp-btn primary big" data-go="mock:0" data-next>${esc(L("next"))}<span>${esc(L("mock"))}</span></button>` : ""}
+    ${nx ? `<button class="lp-btn primary big" data-go="${nx.intro ? ikey(nx) : `${nx.id}:0`}" data-next>${esc(L("next"))}<span>${esc(L("roundN", k + 2, nx.title))}</span></button>` : MOCK ? `<button class="lp-btn primary big" data-go="mock:0" data-next>${esc(L("next"))}<span>${esc(L("mock"))}</span></button>` : ""}
     <button class="lp-btn" data-home>${esc(L("overview"))}</button>
   </div>
 </section>`);
+  }
+
+  // ---------------------------------------------------------------- a round's explanation (0.8.1)
+  // Read before the first question («Kurz erklärt»); from a step it opens again and leads back there.
+  function intro(ctx) {
+    const r = ctx.r;
+    current = null;
+    const k = ROUNDS.indexOf(r);
+    const st = roundStats(r);
+    const again = Boolean(S.seen[ikey(r)]);
+    shell(`
+<div class="lp-stepbar">
+  <button class="lp-x" data-home aria-label="${esc(L("overview"))}">${CROSS}</button>
+  <div class="lp-segs">${r.steps.map(() => "<i></i>").join("")}</div>
+</div>
+<article class="lp-step lp-intro">
+  <p class="lp-label">${esc(L("labelIntro", k + 1, r.title, r.intro.minutes))}</p>
+  <span class="lp-tag">${esc(L("tag_intro"))}</span>
+  <h2>${P(r.intro.title)}</h2>
+  <div class="lp-introbody">${R(r.intro.body)}</div>
+  <p class="lp-small">${esc(L("introAfter", r.steps.filter(scored).length))}</p>
+</article>
+<div class="lp-act"><button class="lp-btn primary wide" data-act>${esc(ctx.back || (again && st.done) ? L("introBack") : L("introGo"))}</button></div>`);
+    $("[data-act]").addEventListener("click", () => {
+      if (!S.seen[ikey(r)]) {
+        S.seen[ikey(r)] = 1;
+        save();
+      }
+      if (ctx.back) return go(ctx.back);
+      go({ name: "step", r, i: st.done > 0 && st.done < st.total ? firstOpen(r) : 0, mode: "round" });
+    });
   }
 
   function mockEnd() {
@@ -853,6 +910,8 @@ ${C.lz.length ? `<section class="lp-lz">
       clearInterval(clock);
       clearTimeout(toastT);
       document.removeEventListener("keydown", onKey);
+      root.removeEventListener("click", onClick);
+      ACTS.forEach((e) => root.removeEventListener(e, act, true));
       // what is not saved yet goes now
       if (saveT) {
         clearTimeout(saveT);
@@ -862,8 +921,10 @@ ${C.lz.length ? `<section class="lp-lz">
     state: () => S,
     go: (v) => go(v),
     step: (rid, i) => byId(rid) && go({ name: "step", r: byId(rid), i, mode: rid === "mock" ? "mock" : "round" }),
-    // for the test scripts: the step on screen
-    current: () => (view.name === "step" ? { rid: view.r.id, i: view.i, mode: view.mode, s: view.r.steps[view.i] } : { view: view.name }),
+    intro: (rid) => byId(rid)?.intro && go({ name: "intro", r: byId(rid) }),
+    // for the test scripts: the step (or the explanation) on screen
+    current: () =>
+      view.name === "step" ? { rid: view.r.id, i: view.i, mode: view.mode, s: view.r.steps[view.i] } : view.name === "intro" ? { view: "intro", rid: view.r.id, back: Boolean(view.back) } : { view: view.name },
   };
 }
 
@@ -876,6 +937,8 @@ export function Learn({ exam, run, app, book, setBook }) {
   const [split] = useState(0.5);
   const latest = useRef(exam);
   latest.current = exam;
+  const running = useRef(run);
+  running.current = run;
 
   useEffect(() => {
     document.body.classList.add("learning");
@@ -907,6 +970,12 @@ export function Learn({ exam, run, app, book, setBook }) {
       },
       rebuild: () => build(),
       undoCourse: () => api.undoCourse(exam.id).then(app.putExam, app.fail),
+      addIntros: () =>
+        api.addIntros(exam.id).then(app.putExam, (err) => {
+          if (errorCode(err) !== "cancelled") app.fail(err);
+          throw err;
+        }),
+      busy: () => Boolean(running.current),
     });
     window.__learn = player.current; // for the test scripts
     return () => {
@@ -952,7 +1021,8 @@ export function Learn({ exam, run, app, book, setBook }) {
 /** The same course gives the same key (the window gets a new copy of it after every reload). */
 function courseKey(c) {
   if (!c) return "";
-  return c.id || `${c.made || ""}|${c.model || ""}|${c.rounds.map((r) => r.id + r.steps.length).join(",")}|${c.mock ? c.mock.steps.length : 0}`;
+  const intros = c.rounds.filter((r) => r.intro).length; // 0.8.1: explanations added to the same course
+  return `${c.id || `${c.made || ""}|${c.model || ""}|${c.rounds.map((r) => r.id + r.steps.length).join(",")}|${c.mock ? c.mock.steps.length : 0}`}|${intros}`;
 }
 
 function dateText(iso) {

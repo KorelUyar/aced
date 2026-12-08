@@ -8,6 +8,9 @@
 // - writeCourse with a stand-in model: rounds by the topics' share of the time, pages only where
 //   the model was shown them, Swiss spelling, a round that fails is left out.
 // - The course travels in an Aced file (the progress never does); a 0.7 data file is copied once.
+// - 0.8.1: a round's explanation («Kurz erklärt»): kept, cleaned and capped; a course without
+//   explanations (0.8.0) stays valid with the same progress keys; the round prompt asks for it
+//   first; explanations added to a 0.8.0 course (engine.writeIntros) change nothing else.
 const { app } = require("electron");
 const assert = require("assert");
 const fs = require("fs");
@@ -73,6 +76,80 @@ test(() => {
   same(c.lz.map((l) => l.id), raw.lz.map((l) => l.id), "the learning objectives");
   same(canon({ spick: c.spick }), canon({ spick: raw.spick }), "the cheat sheet, tags and all");
   same([...new Set(c.rounds.flatMap((r) => r.steps.map((s) => s.t)))].sort(), C.TYPES.slice().sort(), "all ten step types are in it");
+  // 0.8.1: the reference trainer's explanations, one per round, pass unchanged
+  ok(raw.rounds.every((r) => r.intro), "the golden course has an explanation in every round");
+  raw.rounds.forEach((r, i) => same(canon(c.rounds[i].intro), canon(r.intro), `round ${r.id}: its explanation unchanged`));
+  ok(c.rounds.some((r) => /<div class="ib merke">/.test(r.intro.body)) && c.rounds.some((r) => /<table class="stack">/.test(r.intro.body)), "the yellow box and the stacking table keep their classes");
+  // without the explanations (as 0.8.0 made it): the same rounds, the same steps, so the same progress keys
+  const old = gp();
+  old.rounds.forEach((r) => delete r.intro);
+  const c0 = C.clean(old);
+  ok(c0.rounds.every((r) => !("intro" in r)), "a course without explanations has none");
+  same(c0.rounds.map((r) => [r.id, r.steps]), c.rounds.map((r) => [r.id, r.steps]), "with or without explanations: the same round ids and steps (progress keys do not shift)");
+});
+
+// ---- 0.8.1: a round's explanation, cleaned
+test(() => {
+  const mc = { t: "mc", q: "?", opts: ["a", "b"], a: 0 };
+  const words = "Der König hat im Absolutismus fast alle Macht im Staat.";
+  const round = (intro, extra = {}) => C.clean({ rounds: [{ id: "r1", title: "Runde", steps: [mc], intro, ...extra }] }).rounds[0];
+  const good = { minutes: 2, title: "Kurz erklärt", body: `<div class="ib"><h3>Wer?</h3><p><b>Ludwig XIV.</b> ${words}</p></div><div class="ib merke"><h3>Merke</h3><p>${words}</p></div><div class="ib"><table class="stack"><tr><th>A</th><th>B</th><th>C</th></tr><tr><td>1</td><td>2<br><small>x</small></td><td>3</td></tr></table></div>` };
+  same(round(good).intro, good, "a good explanation is kept as it is");
+  const bad = round({
+    minutes: 2,
+    title: "<b>Titel</b>",
+    body: `<script>alert(1)</script><div class="ib evil" onclick="alert(1)" style="color:red"><p onmouseover="x">${words}</p><img src=x onerror=alert(1)><a href="javascript:alert(1)">Link</a><iframe src="https://example.com"></iframe></div><div class='ib" onload="alert(1)'>${words}</div><table class="stack" background="javascript:x"><tr><td>a</td></tr></table><div class="ib merke merke stack">x</div>`,
+  }).intro;
+  same(
+    bad.body,
+    `alert(1)<div class="ib"><p>${words}</p>Link</div><div>${words}</div><table class="stack"><tr><td>a</td></tr></table><div class="ib merke stack">x</div>`,
+    "injection is stripped: no script, no attributes but classes from the short list, no images, links or frames",
+  );
+  same(bad.title, "<b>Titel</b>", "the title stays plain text (the player escapes it)");
+  ok(!/[<>]/.test(bad.body.replace(/<\/?(div|p|table|tr|td|b|h3|br|small)( class="[a-z ]+")?>/g, "")), "nothing but allowed tags in the body");
+  const long = round({ title: "Lang", body: `<div class="ib"><p>${"Wort ".repeat(5000)}</p></div>` }).intro;
+  ok(long.body.length <= 6000 && long.body.endsWith("</p></div>"), `a long explanation is capped at 6000 characters, its tags closed (${long.body.length})`);
+  same([long.minutes, round({ ...good, minutes: 9 }).intro.minutes, round({ ...good, minutes: 0 }).intro.minutes, round({ ...good, minutes: "2" }).intro.minutes], [3, 3, 1, 1], "minutes 1 to 3: clamped, or counted from the words");
+  same(round({ title: "", body: good.body }).intro.title, "Runde", "without a title: the round's");
+  ok(!("intro" in round({ title: "T", body: "<p>Zu kurz.</p>" })) && !("intro" in round("Text")) && !("intro" in round(null)) && !("intro" in round({ title: "T", body: '<div class="ib"><p></p><h3> </h3></div><img src=x>' })), "too short, not an object, or only empty tags: no explanation, the round stays");
+  same(round(null).steps, [mc], "a round without an explanation plays as before");
+  // the person's progress: «read» is kept for a round with an explanation only
+  const course = C.clean({ rounds: [{ id: "r1", steps: [mc], intro: good }, { id: "r2", steps: [mc] }] });
+  const l = C.cleanLearn({ steps: { "r1:0": { best: 1, n: 1 } }, seen: { "r1:intro": 1, "r2:intro": 1, "r9:intro": 1, "r1:intro2": 1, "__proto__:intro": 1 } }, course);
+  same([Object.keys(l.seen), Object.keys(l.steps)], [["r1:intro"], ["r1:0"]], "progress: «explanation read» only for a round that has one; the steps' keys as before");
+  // explanations added to a course from 0.8.0
+  const plain = C.clean({ rounds: [{ id: "r1", title: "A", minutes: 7, steps: [mc] }, { id: "r2", title: "B", steps: [mc], intro: good }, { id: "r3", title: "C", steps: [mc] }] });
+  const more = C.withIntros(plain, { r1: { title: "", body: `<p onclick="x">${words}</p><script>x</script>` }, r2: { title: "Neu", body: `<p>${words}</p>` }, r3: { title: "kurz", body: "zu kurz" }, r9: good });
+  same(more.rounds[0].intro, { minutes: 1, title: "A", body: `<p>${words}</p>x` }, "a round without one gets its explanation, cleaned");
+  same(more.rounds[1].intro, good, "an explanation that is there stays");
+  ok(!more.rounds[2].intro && more.rounds.length === 3, "one that explains nothing is left out; no round is added");
+  same(more.rounds.map((r) => [r.id, r.minutes, r.steps]), plain.rounds.map((r) => [r.id, r.minutes, r.steps]), "ids, minutes and steps unchanged");
+  same(C.withIntros(plain, {}), plain, "nothing to add: the same course");
+});
+
+// ---- 0.8.1: the explanation from the model's blocks
+test(() => {
+  const intro = C.introFromModel({
+    title: "Grösse",
+    blocks: [
+      { title: "Wer <b>?</b>", text: "Der **König** <script>x</script>\nzweite Zeile\n\nneuer Absatz", table: [], merke: false },
+      { title: "", text: "", table: [["Stand", "Wer", "Rechte"], ["1. Klerus", "Geistliche"], ["2. Adel", "Grafen", "Land", "zu viel"]], merke: true },
+      { title: "Noch eine", text: "zweite **gelbe**", table: [["nur eine Zeile", "x"]], merke: true },
+      { title: "", text: "", table: [], merke: false },
+      "kaputt",
+    ],
+  });
+  same(
+    intro.body,
+    '<div class="ib"><h3>Wer &lt;b&gt;?&lt;/b&gt;</h3><p>Der <b>König</b> &lt;script&gt;x&lt;/script&gt;<br>zweite Zeile</p><p>neuer Absatz</p></div>' +
+      '<div class="ib merke"><table class="stack"><tr><th>Stand</th><th>Wer</th><th>Rechte</th></tr><tr><td>1. Klerus</td><td>Geistliche</td><td></td></tr><tr><td>2. Adel</td><td>Grafen</td><td>Land</td></tr></table></div>' +
+      '<div class="ib"><h3>Noch eine</h3><p>zweite <b>gelbe</b></p></div>',
+    "blocks become safe HTML: text escaped, **bold**, lines and paragraphs, a table that stacks (3 columns), one yellow box only, empty and broken blocks dropped",
+  );
+  same(C.introFromModel({ title: "x", blocks: [] }), null, "no blocks: no explanation");
+  const cleaned = C.clean({ rounds: [{ id: "r1", steps: [{ t: "mc", q: "?", opts: ["a", "b"], a: 0 }], intro: { ...intro, body: intro.body + "<p>" + "Wort ".repeat(30) + "</p>" } }] }).rounds[0].intro;
+  ok(cleaned && cleaned.body.startsWith('<div class="ib"><h3>Wer &lt;b&gt;?&lt;/b&gt;</h3>') && cleaned.minutes === 1, "and pass the course's checks unchanged");
+  same(C.introFromModel({ title: "T", blocks: [{ title: "", text: "", table: [["a", "b"], ["1", "2"]], merke: false }] }).body, '<div class="ib"><table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table></div>', "a two-column table does not stack");
 });
 
 // ---- broken answers from a model
@@ -191,6 +268,7 @@ test(async () => {
       return {
         title: "Der Sonnenkönig",
         sub: "Grösse",
+        intro: { title: "Absolutismus in Kürze", blocks: [{ title: "Was ist das?", text: "Der **König** hat fast alle Macht. Das kommt vom **Gottesgnadentum**: Seine Macht kommt angeblich von Gott, sagt das Arbeitsblatt.", table: [], merke: false }, { title: "Merke", text: "Gottesgnadentum = Macht von Gott, nicht vom Volk. Straße.", table: [], merke: true }] },
         steps: [
           { ...E, t: "mc", lz: 0, q: "Wer hat die Macht? (Straße)", opts: ["König", "Volk"], a: 0, why: "**König**", book: 1, page: 1 },
           { ...E, t: "pairs", lz: 0, q: "Paare", pairs: [{ left: "A", right: "1" }, { left: "B", right: "2" }], book: 1, page: 40 },
@@ -219,6 +297,22 @@ test(async () => {
     ok(course.rounds[0].minutes <= 120 && course.exam.budget === 120, "within the person's time");
     ok(asked[0].material.includes("[[book 1, page 1]]") && asked[0].material.includes("AB Absolutismus"), "a round is written from the material");
     ok(/Swiss spelling/.test(asked[0].prompt) && /Guess first, then know/.test(asked[0].prompt) && /teacher's own tasks first/i.test(asked[0].prompt), "the prompt carries the reference trainer's way of teaching");
+    // 0.8.1: the explanation first
+    const p0 = asked[0].prompt;
+    ok(/^Task: one round of the learning path: first a short explanation, then the steps\./.test(p0), "the round's task starts with: first a short explanation, then the steps");
+    ok(/"intro": the short explanation the student reads before the round's first question/.test(p0) && /Write it first, then write the steps so that they test what it explains/.test(p0), "it asks for the explanation first, and for steps that test what it explains");
+    ok(/everything the steps you write below test, so that someone who knew nothing before can answer them/.test(p0), "the explanation covers everything the questions test, for someone who knows nothing");
+    ok(/Only facts from the material/.test(p0) && /"du" in German, never "Sie"/.test(p0) && /"merke" \(true for exactly one block/.test(p0) && /200 to 300 words/.test(p0), "facts only from the material, du-form, one yellow box, its length");
+    ok(/It gets about \d+ minutes, the explanation included \(about 2 min to read\): write \d+ to \d+ steps for the rest/.test(p0), "the round's minutes include the reading time: " + p0.split("\n")[1]);
+    ok(p0.indexOf('"intro"') < p0.indexOf("Fields of a step"), "the explanation comes before the steps' fields");
+    same(Object.keys(asked[0].schema.properties), ["title", "sub", "intro", "steps"], "and before the steps in the answer's shape");
+    const r0 = course.rounds[0];
+    ok(r0.intro && r0.intro.title === "Absolutismus in Kürze" && /<div class="ib"><h3>Was ist das\?<\/h3><p>Der <b>König<\/b>/.test(r0.intro.body) && /<div class="ib merke">/.test(r0.intro.body), "the round keeps its explanation, as blocks with one yellow box");
+    ok(/Strasse/.test(r0.intro.body) && !/ß/.test(JSON.stringify(r0.intro)), "Swiss spelling in the explanation too");
+    same(r0.intro.minutes, 1, "its reading time, counted from its words");
+    ok(course.rounds.reduce((a, r) => a + r.minutes, 0) + course.mock.minutes <= 120, "the reading time is inside the person's time, not on top of it");
+    const fin = asked.find((x) => x.name === "courseFinish");
+    ok(fin && /"explained":"Absolutismus in Kürze: Was ist das\?/.test(fin.material), "the mock exam and the cheat sheet know what the explanations taught");
     // a shared exam without its material: the topic's summary is the material
     const shared = { ...exam, materials: [], strategy: { ...exam.strategy, topics: [{ ...exam.strategy.topics[0], summary: { core: ["Der König hat alle Macht."], bites: [], example: null } }] } };
     asked.length = 0;
@@ -229,6 +323,75 @@ test(async () => {
     let err = null;
     await engine.writeCourse(exam, { minutesTotal: 60 }).catch((e) => (err = e));
     same(err && err.code, "noCourse", "no usable round: an error the window can say");
+  } finally {
+    ai.ask = realAsk;
+  }
+});
+
+// ---- 0.8.1: explanations for a course from 0.8.0, one request per round, nothing else changes
+test(async () => {
+  const files = require("../src/files");
+  const ai = require("../src/ai");
+  const engine = require("../src/engine");
+  const t1 = files.addText("Der Absolutismus. Der König hat alle Macht. Das Gottesgnadentum.\f Seite zwei: Merkantilismus und Zölle.", "AB Absolutismus");
+  const exam = {
+    id: "e2",
+    name: "GP",
+    date: "2026-12-08",
+    time: { mode: "total", minutes: 120 },
+    scale: "ch",
+    materials: [{ ...t1, id: "m1", kind: "notes" }],
+    strategy: { objectives: ["Die Grundpfeiler erklären"], topics: [{ id: "t1", title: "Absolutismus", share: 1, objectives: [0], order: 0, steps: [] }], shown: [] },
+  };
+  const mc = (q, opts, a) => ({ t: "mc", q, opts, a, why: "Weil **Gott**." });
+  const course = C.clean({
+    id: "course-0800-test",
+    langs: ["de"],
+    rounds: [
+      { id: "r1", title: "Der Sonnenkönig", sub: "Macht", minutes: 12, topic: "t1", steps: [mc("Woher kommt die Macht des Königs?", ["Von Gott", "Vom Volk"], 0), { t: "card", title: "Merkhilfe", body: "K-H-B" }] },
+      { id: "r2", title: "Aufklärung", minutes: 6, steps: [mc("Wer forderte die Gewaltenteilung?", ["Montesquieu", "Bossuet"], 0)] },
+      { id: "r3", title: "Schon erklärt", minutes: 5, intro: { title: "Da", body: "<p>Diese Runde hat schon eine Erklärung mit genug Wörtern drin.</p>" }, steps: [mc("?", ["a", "b"], 0)] },
+    ],
+  });
+  const asked = [];
+  const realAsk = ai.ask;
+  const answer = (title) => ({ intro: { title, blocks: [{ title: "Woher?", text: "Die **Macht** des Königs kommt angeblich von **Gott**. Das heisst Gottesgnadentum. Größe.", table: [], merke: false }, { title: "Merke", text: "Nicht vom Volk.", table: [], merke: true }] } });
+  ai.ask = async (req) => {
+    asked.push(req);
+    if (req.name !== "courseIntro") throw new Error("unexpected " + req.name);
+    if (req.prompt.includes('"Aufklärung"')) throw Object.assign(new Error("overloaded"), { code: "overloaded" });
+    return answer("Gottesgnadentum");
+  };
+  try {
+    const seen = [];
+    const got = await engine.writeIntros(exam, course, { onRound: (d, n) => seen.push(`${d}/${n}`) });
+    same(seen, ["0/2", "1/2"], "one request per round without an explanation (not for the one that has one)");
+    same(Object.keys(got), ["r1"], "a round whose request fails is left without one");
+    const p = asked[0];
+    ok(/^Task: the short explanation that opens one round of the learning path\./.test(p.prompt) && /Round 1 of 3: "Der Sonnenkönig" \(Macht\)/.test(p.prompt), "the request names the round");
+    ok(/everything the round's steps test, so that someone who knew nothing before can answer them/.test(p.prompt) && /Only facts from the material/.test(p.prompt) && /"du" in German/.test(p.prompt) && /Swiss spelling/.test(p.prompt), "it asks for an explanation of what the steps test, facts only from the material, du, Swiss spelling");
+    ok(p.material.includes("AB Absolutismus") && p.material.includes("[[book 1, page 1]]"), "written from the round's pages");
+    ok(p.material.includes("<round>") && p.material.includes("Woher kommt die Macht des Königs?") && p.material.includes('"answer":"Von Gott"') && p.material.includes("K-H-B"), "and from its steps with their answers");
+    same(Object.keys(p.schema.properties), ["intro"], "the answer is only the explanation");
+    ok(/Strasse|Grösse/.test(got.r1.body) && !/ß/.test(got.r1.body) && got.r1.title === "Gottesgnadentum" && /<div class="ib merke">/.test(got.r1.body), "Swiss spelling, the yellow box");
+    ok(asked[1].material.includes("<round>") && !asked[1].material.includes("AB Absolutismus"), "a round without a topic: only from its steps");
+    const after = C.withIntros(course, got);
+    same(after.rounds.map((r) => [r.id, r.minutes, r.steps]), course.rounds.map((r) => [r.id, r.minutes, r.steps]), "steps, ids and minutes stay as they were");
+    const progress = { steps: { "r1:0": { best: 1, n: 1 }, "r2:0": { best: 0, n: 1 } }, seen: { "r1:1": 1, "r1:intro": 1 }, wrong: ["r2:0"] };
+    same(C.cleanLearn(progress, after).steps, C.cleanLearn(progress, course).steps, "the progress stays");
+    ok(C.cleanLearn(progress, after).seen["r1:intro"] && !C.cleanLearn(progress, course).seen["r1:intro"], "«read» counts for the new explanation");
+    // nothing usable at all: an error the window can say
+    ai.ask = async () => ({ intro: { title: "", blocks: [] } });
+    let err = null;
+    await engine.writeIntros(exam, course).catch((e) => (err = e));
+    same(err && err.code, "noIntro", "no usable explanation: an error the window can say");
+    ai.ask = async () => {
+      throw Object.assign(new Error("cancelled"), { code: "cancelled" });
+    };
+    err = null;
+    await engine.writeIntros(exam, course).catch((e) => (err = e));
+    same(err && err.code, "cancelled", "a cancel stops it");
+    same(await engine.writeIntros(exam, C.withIntros(course, { r1: got.r1, r2: got.r1 })), {}, "nothing left to explain: no request");
   } finally {
     ai.ask = realAsk;
   }
@@ -265,6 +428,8 @@ test(() => {
   same(got.course.rounds[0].steps[0].src, { material: "m1", page: 2 }, "a page in material that came along stays");
   ok(!got.course.rounds[0].steps[1].src, "a page in material that stayed home is dropped");
   same(canon(got.course.rounds[4].steps), canon(course.rounds[4].steps), "the steps arrive as they were sent");
+  same(canon(got.course.rounds.map((r) => r.intro)), canon(course.rounds.map((r) => r.intro)), "the explanations come along (0.8.1)");
+  ok(got.course.rounds.every((r) => r.intro && r.intro.body.includes('class="ib')), "every round with its explanation");
 });
 
 // ---- the data file: a 0.7 file is copied once before 0.8 writes format 8

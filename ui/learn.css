@@ -1244,6 +1244,152 @@ body.learning .bar {
   padding: 0;
 }
 
+/* ------------------------------------------------------------ 0.8.1: a round's explanation («Kurz erklärt») */
+.lp-ex {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--lp-line);
+  background: var(--lp-raised);
+  color: var(--lp-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lp-ex svg {
+  width: 16px;
+  height: 16px;
+}
+.lp-ex:hover {
+  background: var(--lp-soft);
+}
+.lp-introbody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+  container-type: inline-size;
+}
+.lp-introbody .ib {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--lp-raised);
+  border: 1px solid var(--lp-line);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.lp-introbody .ib h3 {
+  font-size: 15px;
+  font-weight: 750;
+  margin: 0 0 6px;
+}
+.lp-introbody .ib p {
+  margin: 0 0 8px;
+}
+.lp-introbody .ib p:last-child {
+  margin: 0;
+}
+.lp-introbody .ib :is(ul, ol) {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.lp-introbody .ib table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.lp-introbody .ib :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 7px 8px 7px 0;
+  border-bottom: 1px solid var(--lp-line);
+}
+.lp-introbody .ib tr:last-child td {
+  border-bottom: 0;
+}
+.lp-introbody .ib th {
+  font-size: 12.5px;
+  color: var(--lp-muted);
+  font-weight: 650;
+}
+.lp-introbody .ib small {
+  color: var(--lp-muted);
+}
+.lp-introbody .ib.merke {
+  background: var(--lp-mid-bg);
+  border-color: transparent;
+}
+.lp-introbody .ib.merke h3 {
+  color: var(--lp-yellow-ink);
+}
+@media (prefers-color-scheme: dark) {
+  .lp-introbody .ib.merke h3 {
+    color: var(--lp-yellow);
+  }
+}
+.lp-intro .lp-small {
+  margin: 0;
+}
+/* a wide table stacks its rows when the column is narrow (the book beside it) */
+@container (max-width: 520px) {
+  .ib table.stack,
+  .ib table.stack tbody,
+  .ib table.stack tr,
+  .ib table.stack td {
+    display: block;
+    width: 100%;
+  }
+  .ib table.stack tr:first-child {
+    display: none;
+  }
+  .ib table.stack tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--lp-line);
+  }
+  .ib table.stack tr:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .ib table.stack td {
+    border: 0;
+    padding: 2px 0;
+  }
+  .ib table.stack td:first-child {
+    font-size: 15.5px;
+  }
+  .ib table.stack td:first-child br {
+    display: none;
+  }
+  .ib table.stack td:first-child small::before {
+    content: " · ";
+  }
+}
+/* on the home of a course from 0.8.0: the offer to add the explanations */
+.lp-introoffer {
+  margin: 0 0 24px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--lp-yellow);
+  border-radius: 4px 12px 12px 4px;
+  background: var(--lp-raised);
+  font-size: 14.5px;
+}
+.lp-introoffer p {
+  margin: 0 0 10px;
+}
+.lp-introoffer .lp-ioline {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 /* in the plan: the offer to build it */
 .lp-offer {
   margin: -6px 0 20px;

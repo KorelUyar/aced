@@ -1212,8 +1212,10 @@ async function writeCourse(exam, { minutesTotal, today = "", onRound } = {}, { o
     const selection = topicPages(exam, [topic], g.sources, ["notes", "oldExam", "slides"], COURSE_CHARS);
     const body = pagesBlock(g.sources, selection) || summaryBlock(topic);
     if (!body) continue;
+    // 0.8.1: the round's minutes include reading its explanation first (1 or 2 of them)
     const minutes = budget.rounds[i];
-    const steps = Math.max(3, Math.min(12, Math.round(minutes / 1.7)));
+    const introMinutes = minutes >= 9 ? 2 : 1;
+    const steps = Math.max(3, Math.min(12, Math.round((minutes - introMinutes) / 1.7)));
     try {
       let raw = await ai.ask(
         {
@@ -1229,6 +1231,7 @@ async function writeCourse(exam, { minutesTotal, today = "", onRound } = {}, { o
             objectives,
             cover: (topic.objectives || []).filter((n) => n < objectives.length),
             minutes,
+            introMinutes,
             steps,
             langs,
             swiss,
@@ -1255,7 +1258,7 @@ async function writeCourse(exam, { minutesTotal, today = "", onRound } = {}, { o
       // a step an earlier round already asks (the same question, or the same teacher's task) is left out
       const key = (st) => String(st.q || st.title || "").toLowerCase().replace(/[^a-z0-9äöü]+/g, " ").trim().slice(0, 90);
       const asked = new Set(rounds.flatMap((r) => r.steps.map(key)));
-      rounds.push({ id: `r${i + 1}`, title: raw.title || topic.title, sub: raw.sub, minutes, steps: list.filter((st) => !asked.has(key(st))), topic: topic.id });
+      rounds.push({ id: `r${i + 1}`, title: raw.title || topic.title, sub: raw.sub, minutes, intro: COURSE.introFromModel(raw.intro), steps: list.filter((st) => !asked.has(key(st))), topic: topic.id });
     } catch (err) {
       if (err.code === "cancelled") throw err;
       lastError = err;
@@ -1270,7 +1273,7 @@ async function writeCourse(exam, { minutesTotal, today = "", onRound } = {}, { o
   let spick = "";
   if (onRound) onRound(topics.length, topics.length + 1);
   try {
-    const digest = first.rounds.map((r) => ({ round: r.title, steps: r.steps.map(digestStep) }));
+    const digest = first.rounds.map((r) => ({ round: r.title, ...(r.intro ? { explained: introText(r.intro) } : {}), steps: r.steps.map(digestStep) }));
     let raw = await ai.ask(
       {
         name: "courseFinish",
@@ -1302,7 +1305,59 @@ async function writeCourse(exam, { minutesTotal, today = "", onRound } = {}, { o
   return course;
 }
 
-module.exports = { writeCourse, contentLangs, estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };
+/** A round's explanation as plain text (for the requests that build on it). */
+const introText = (intro) => `${intro.title}: ${String(intro.body).replace(/<\/(p|h3|div|tr|li)>|<br>/g, " · ").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/( · )+/g, " · ").trim()}`.slice(0, 2500);
+
+/**
+ * 0.8.1: an explanation for every round of a course that has none yet (a course made by 0.8.0):
+ * one request per round, from the round's pages (or its topic's summary; a course without a
+ * strategy: only from its steps) and the round's steps with their answers, so it explains what
+ * the questions test. Nothing else of the course changes, and each round keeps its minutes (the
+ * person's time stays as planned). Resolves to { round id: intro }; a round that fails is left
+ * without one, none at all is an error.
+ */
+async function writeIntros(exam, course, { onRound } = {}, { onUsage, onKey, signal } = {}) {
+  const todo = course.rounds.filter((r) => !r.intro);
+  const g = gather(exam);
+  const langs = Array.isArray(course.langs) && course.langs.length ? course.langs : contentLangs(exam, g);
+  const swiss = exam.scale === "ch" && (langs[0] || "de") === "de";
+  const topics = exam.strategy ? exam.strategy.topics : [];
+  const out = {};
+  let lastError = null;
+  for (let i = 0; i < todo.length; i++) {
+    if (onRound) onRound(i, todo.length);
+    const r = todo[i];
+    const topic = topics.find((t) => t.id === r.topic);
+    const pages = topic ? pagesBlock(g.sources, topicPages(exam, [topic], g.sources, ["notes", "oldExam", "slides"], COURSE_CHARS)) || summaryBlock(topic) : "";
+    const steps = `<round>\n${JSON.stringify({ round: r.title, steps: r.steps.map(digestStep) })}\n</round>`;
+    const check = (v) => COURSE.cleanIntro(COURSE.introFromModel(v.intro), r.title);
+    try {
+      let raw = await ai.ask(
+        {
+          name: "courseIntro",
+          system: P.SYSTEM,
+          material: material(g.objectives, [pages, steps].filter(Boolean).join("\n\n")),
+          prompt: P.courseIntroTask({ exam, title: r.title, sub: r.sub, round: course.rounds.indexOf(r) + 1, rounds: course.rounds.length, minutes: r.minutes >= 9 ? 2 : 1, langs, swiss }),
+          schema: COURSE.INTRO_ONLY,
+          maxTokens: 12000,
+          effort: "medium",
+          usable: (v) => (check(v) ? "" : "no explanation"),
+        },
+        { signal, onUsage, onKey },
+      );
+      if (swiss) raw = swissText(raw);
+      const intro = check(raw);
+      if (intro) out[r.id] = intro;
+    } catch (err) {
+      if (err.code === "cancelled") throw err;
+      lastError = err;
+    }
+  }
+  if (todo.length && !Object.keys(out).length) throw lastError || coded("noIntro");
+  return out;
+}
+
+module.exports = { writeCourse, writeIntros, contentLangs, estimate, analyze, writeSummary, writeTasks, confirmTasks, recheckLocal, printedOn, bookConfirms, agree, bookAgrees, bandOf, writeQuestions, mark, writeFormulas, help, findLabel, checkExercise, gather };
 
 // ------------------------------------------------------------ 0.7 (builder B): for src/cards.js and src/exam.js
 module.exports.internals = { gather, topicPages, pagesBlock, material, checkExercise, tidy, digestStep, summaryBlock, swissText };
