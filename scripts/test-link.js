@@ -513,6 +513,8 @@ test("the installed app's service is aced.uyarid.com, over https", () => {
 test("what the app says when the service cannot help", async () => {
   await assert.rejects(link.make(Buffer.alloc(10), { host: "" }), { code: "linkOff" });
   await assert.rejects(link.make(Buffer.alloc(link.MAX + 1), { host: HOST }), { code: "linkTooBig" });
+  // the locked file is 32 bytes larger: one that only fits unlocked is refused before it is sent
+  await assert.rejects(link.make(Buffer.alloc(link.MAX - 31), { host: "http://127.0.0.1:9" }), { code: "linkTooBig" });
   // nobody listening
   const closed = await serve();
   const host = `http://127.0.0.1:${closed.port}`;
@@ -523,7 +525,7 @@ test("what the app says when the service cannot help", async () => {
   const liar = http.createServer((req, res) => {
     if (req.url === "/api/s") {
       req.resume();
-      const answers = { busy: [429, "{}"], large: [413, "{}"], full: [507, "{}"], nonsense: [201, "{\"id\":\"../../x\"}"], broken: [500, "oops"] };
+      const answers = { busy: [429, "{}"], allbusy: [503, "{}"], large: [413, "{}"], full: [507, "{}"], nonsense: [201, "{\"id\":\"../../x\"}"], broken: [500, "oops"] };
       const [status, body] = answers[liar.mode];
       res.writeHead(status, { "Content-Type": "application/json" });
       return res.end(body);
@@ -543,7 +545,7 @@ test("what the app says when the service cannot help", async () => {
   await new Promise((r) => liar.listen(0, "127.0.0.1", r));
   const liarHost = `http://127.0.0.1:${liar.address().port}`;
   try {
-    for (const [mode, code] of [["busy", "linkBusy"], ["large", "linkTooBig"], ["full", "linkFull"], ["nonsense", "linkServer"], ["broken", "linkServer"]]) {
+    for (const [mode, code] of [["busy", "linkBusy"], ["allbusy", "linkBusy"], ["large", "linkTooBig"], ["full", "linkFull"], ["nonsense", "linkServer"], ["broken", "linkServer"]]) {
       liar.mode = mode;
       await assert.rejects(link.make(Buffer.alloc(10), { host: liarHost }), { code }, mode);
     }

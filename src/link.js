@@ -104,7 +104,8 @@ const dayIn = (days, now = Date.now()) => new Date(now + days * 864e5).toISOStri
 async function make(bytes, { host = HOST, fetch = globalThis.fetch, timeout = 900000 } = {}) {
   const origin = originOf(host);
   if (!origin) throw coded("linkOff");
-  if (bytes.length > MAX) throw coded("linkTooBig", String(Math.ceil(bytes.length / 1048576)));
+  // the service counts the locked file: the Aced file plus magic, nonce and tag
+  if (bytes.length + MAGIC.length + IV + TAG > MAX) throw coded("linkTooBig", String(Math.ceil(bytes.length / 1048576)));
   const { key, blob } = seal(bytes);
   let answer;
   try {
@@ -113,7 +114,8 @@ async function make(bytes, { host = HOST, fetch = globalThis.fetch, timeout = 90
     throw coded("linkServer");
   }
   if (answer.status === 413) throw coded("linkTooBig", String(Math.ceil(bytes.length / 1048576)));
-  if (answer.status === 429) throw coded("linkBusy");
+  // 503: the service as a whole takes no more right now (service/server.js), like 429 for one sender
+  if (answer.status === 429 || answer.status === 503) throw coded("linkBusy");
   if (answer.status === 507) throw coded("linkFull");
   if (answer.status !== 201) throw coded("linkServer", String(answer.status));
   let body;
