@@ -1,7 +1,7 @@
 {
   "name": "aced",
   "productName": "Aced",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Know exactly what to do before your exam: one list from your own book, with the book beside it",
   "main": "main.js",
   "author": "Korel Uyar",
@@ -71,11 +71,13 @@
             "UTTypeConformsTo": ["public.data", "public.content"],
             "UTTypeTagSpecification": { "public.filename-extension": ["aced"] }
           }
-        ]
+        ],
+        "CFBundleIconName": "AppIcon"
       },
       "icon": "build/icon.icns",
       "identity": null,
-      "artifactName": "${productName}-macOS.${ext}"
+      "artifactName": "${productName}-macOS.${ext}",
+      "extraResources": [{ "from": "build/macos/Assets.car", "to": "Assets.car" }]
     },
     "fileAssociations": [
       {

@@ -1,0 +1,46 @@
+{
+  "fill": {
+    "solid": "srgb:1.00000,0.41569,0.12157,1.00000"
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.70588,0.26667,0.05882,1.00000"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "aced",
+          "image-name-specializations": [
+            {
+              "value": "aced-light.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "aced-dark.png"
+            }
+          ],
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}
