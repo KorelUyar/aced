@@ -159,6 +159,27 @@ app.whenReady().then(async () => {
     await until(`!!document.querySelector('.lp-spick section')`);
     ok((await js(`document.querySelectorAll('.lp-spick section').length`)) === 6 && (await has(".lp-spick table")), "the cheat sheet with its sections and tables");
 
+    // ---- "undo course" brings back the course before with its own progress (here: none); the
+    // player that goes away must not save the other course's progress over it
+    require("../src/store").change("sample-math", (e) => (e.coursePrevious = { course: { ...e.course, id: "previous-course", made: "2026-01-01" }, learn: null, at: Date.now() }));
+    win.webContents.reload();
+    await until(`!!window.__nav`);
+    await js(`window.__nav({ name: 'exam', id: 'sample-math' })`);
+    await until(`!!document.querySelector('.lp-foot [data-undo]')`);
+    // one more answer, saved (the save timer has run) before undo
+    await js(`window.__learn.step('r1', 0)`);
+    await until(`window.__learn.current().rid === 'r1'`);
+    const one = await js(`window.__learn.current().s`);
+    const at = await js(`[...document.querySelectorAll('.lp-opt')].findIndex((b) => +b.dataset.j === ${one.a})`);
+    await key(String(at + 1));
+    await sleep(900);
+    await click("[data-home]");
+    await until(`!!document.querySelector('.lp-foot [data-undo]')`);
+    ok(await click(".lp-foot [data-undo]"), "a course before this one: undo is offered");
+    await sleep(1500);
+    const after = require("../src/store").exam("sample-math");
+    ok(after.learn === null && after.coursePrevious && after.coursePrevious.learn && after.coursePrevious.learn.mock, "undo: the progress stays with its course, the course brought back has none");
+
     // ---- light and dark, small and large: every kind of step, nothing outside the window
     const kinds = new Map();
     course.rounds.forEach((r) => r.steps.forEach((s, i) => !kinds.has(s.t) && kinds.set(s.t, `${r.id}:${i}`)));

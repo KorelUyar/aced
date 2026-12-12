@@ -94,7 +94,12 @@ export function mountPlayer(root, opts) {
   const save = () => {
     S.updated = Date.now();
     clearTimeout(saveT);
-    saveT = setTimeout(() => opts.save(JSON.parse(JSON.stringify(S))), 600);
+    saveT = setTimeout(() => {
+      // saved: destroy() must not send this progress again (after "undo course" or a rebuild it
+      // would land on the other course and overwrite its progress)
+      saveT = 0;
+      opts.save(JSON.parse(JSON.stringify(S)));
+    }, 600);
     renderTop();
   };
 
