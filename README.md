@@ -48,7 +48,7 @@ New in 0.8:
   lists to type from memory against a clock, things to sort, chains to put in order, multiple
   choice, and one exam question per objective with a model answer and a strict checklist to mark
   yourself. Wrong cards come back in «Review mistakes». A mock exam over everything gives a
-  grade on your exam's scale, and a one-page cheat sheet sums it up for the last minutes.
+  grade on your exam's scale, and a one-page summary sums it up for the last minutes.
 - The time you learned against the time you have, how ready you are per learning objective,
   how many you got right in a row. Keys on the Mac: 1–9 to choose, Enter to check and go on, Esc
   back to the overview. A card that comes from a page of your book opens it beside the path.

@@ -34,7 +34,23 @@ function math(safe) {
 const P = (s) => math(esc(s)); // a plain field
 const R = (s) => math(String(s ?? "")); // a rich field (already safe)
 
+// 0.8.3: a step keeps its order while the app is open (re-opening it, or «Explanation» and back,
+// used to deal the options anew). `dealing` names the step being drawn; each shuffle in it is kept.
+const dealt = new Map();
+let dealing = null;
+let dealtN = 0;
 const shuffle = (a) => {
+  if (dealing) {
+    const key = `${dealing}#${dealtN++}`;
+    const keep = dealt.get(key);
+    if (keep && keep.length === a.length) return keep.map((i) => a[i]);
+    const idx = rawShuffle(a.map((_, i) => i));
+    dealt.set(key, idx);
+    return idx.map((i) => a[i]);
+  }
+  return rawShuffle(a);
+};
+const rawShuffle = (a) => {
   const b = a.slice();
   for (let i = b.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -45,9 +61,20 @@ const shuffle = (a) => {
 const shuffleNot = (a) => {
   if (a.length < 2) return a.slice();
   let b;
-  do b = shuffle(a);
+  do b = rawShuffle(a);
   while (b.every((x, i) => x === a[i]));
+  if (dealing) {
+    const key = `${dealing}#${dealtN++}`;
+    const keep = dealt.get(key);
+    if (keep && keep.length === a.length) return keep.map((i) => a[i]);
+    dealt.set(key, b.map((x) => a.indexOf(x)));
+  }
   return b;
+};
+// «claude-opus-5-5» → «Claude Opus 5.5»; other names as they are
+const modelName = (id) => {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(String(id || ""));
+  return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}` : id || "";
 };
 const norm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -160,6 +187,7 @@ export function mountPlayer(root, opts) {
   function renderTop() {
     const top = $(".lp-top");
     if (!top) return;
+    if (view.name === "home") return void (top.innerHTML = "");
     const mins = Math.floor((S.secs || 0) / 60);
     top.innerHTML = `<span class="lp-pill ${mins >= budget ? "over" : ""}" title="${esc(L("clockTitle", budget))}">${esc(L("clock", mins, budget))}</span>${(S.combo || 0) >= 3 ? `<span class="lp-pill combo">${esc(L("streak", S.combo))}</span>` : ""}<span class="lp-pill">${esc(L("ready", readiness()))}</span>`;
   }
@@ -209,7 +237,7 @@ export function mountPlayer(root, opts) {
 <section class="lp-hero">
   <p class="lp-kicker">${esc(L("kicker", opts.date))}</p>
   <h1>${esc(C.exam.title || opts.examName)}</h1>
-  <p class="lp-lead">${esc(started ? (rdy >= 80 ? L("leadReady") : rdy >= 45 ? L("leadMid") : L("leadLow")) : L("leadNew"))}</p>
+  <p class="lp-lead">${esc(started ? (rdy >= 80 ? L("leadReady") : rdy >= 45 ? L("leadMid") : L("leadLow")) : L(lacking < ROUNDS.length ? "leadNewIntro" : "leadNew"))}</p>
   <div class="lp-cta">
     ${primary}
     ${n && wrong.length ? `<button class="lp-btn" data-review>${esc(L("reviewN", wrong.length))}</button>` : ""}
@@ -232,7 +260,7 @@ ${lacking && opts.addIntros ? `<section class="lp-introoffer" role="note">
       const done = st.done >= st.total;
       return `<li class="${done ? "done" : st.done ? "half" : ""}"><button data-go="${entry(r, firstOpen(r))}">
         <span class="lp-num">${done ? CHECK : k + 1}</span>
-        <span class="lp-rt"><b>${P(r.title)}</b><small>${P(r.sub)}</small></span>
+        <span class="lp-rt"><b>${P(r.title)}</b>${r.sub && !ROUNDS.slice(0, k).some((o) => o.sub === r.sub) ? `<small>${P(r.sub)}</small>` : ""}</span>
         <span class="lp-rm">${done ? `${Math.round(st.score * 100)} %` : esc(L("minutes", r.minutes))}</span>
         <span class="lp-rbar"><i style="width:${(st.done / st.total) * 100}%"></i></span>
       </button></li>`;
@@ -252,7 +280,7 @@ ${C.lz.length ? `<section class="lp-lz">
   }).join("")}</ul>
 </section>` : ""}
 <footer class="lp-foot">
-  <p>${esc(L("from", C.made || "", C.model || ""))}</p>
+  <p>${esc(L("from", C.made || "", modelName(C.model)))}</p>
   <p class="lp-keys">${esc(L("keys"))}</p>
   <p class="lp-links"><button class="lp-link" data-rebuild>${esc(L("rebuild"))}</button>${opts.undo ? `<button class="lp-link" data-undo>${esc(L("undoCourse"))}</button>` : ""}<button class="lp-link" data-reset>${esc(L("reset"))}</button></p>
 </footer>`);
@@ -368,12 +396,15 @@ ${C.lz.length ? `<section class="lp-lz">
       btn = $("[data-act]"),
       fb = $(".lp-fb");
     let finished = false;
+    dealing = `${C.id || ""}|${ctx.mode || ""}|${r.id}:${ctx.i}`;
+    dealtN = 0;
     const ui = TYPES[s.t](s, body, {
       ready: (on) => !finished && (btn.disabled = !on),
       finish: (score) => done(score),
       setBtn: (text) => (btn.textContent = text),
       onLeave: (fn) => (cleanup = fn),
     });
+    dealing = null;
     current = { ui, btn, s, body, get finished() { return finished; } };
     btn.addEventListener("click", () => (finished ? next() : ui.check()));
 

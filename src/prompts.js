@@ -384,7 +384,7 @@ This round must cover objective(s) ${cover.length ? cover.join(", ") : "of its t
 ${taken.length ? `Earlier rounds already have these steps; do not ask them again (not even reworded) and do not take over a teacher's task that is already among them:\n${taken.map((q) => `- ${q}`).join("\n")}\n` : ""}
 ${COURSE_TEACHING}
 
-"title": a short name for the round (2 to 4 words, may be playful but must say what it is about). "sub": what it is about, in one short line.
+"title": a short name for the round (2 to 4 words, may be playful but must say what it is about). "sub": what it is about, in one short line; for a round that comes back to an earlier topic, say what is new in it (never repeat an earlier round's "sub").
 
 ${COURSE_INTRO(introMinutes, false)}
 

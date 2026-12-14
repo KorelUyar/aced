@@ -3905,3 +3905,19 @@ button.sw-link:active:not(:disabled) {
 .cards-tools select.field.topic-pick { width: auto; min-width: 180px; max-width: 300px; height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
 .part .q .pts, .q-prompt .pts { margin-left: 6px; }
 .two .one .pts { display: inline; }
+
+/* 0.8.3: in a narrow window the exam's tabs sit in the bar's flow instead of its exact middle, so
+   they never run into the buttons at its right end (at 820 px «Cards» and «Book» touched). */
+@media (max-width: 1100px) {
+  .tabs.panels {
+    position: static;
+    transform: none;
+    margin: 0 8px;
+  }
+  .tabs.panels button {
+    padding: 0 8px;
+  }
+  .bar-end .bar-btn {
+    padding: 0 7px;
+  }
+}
