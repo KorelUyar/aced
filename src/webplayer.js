@@ -53,13 +53,14 @@ function playerPage(exam, { lang = "en" } = {}) {
     learn: read("learn.js"),
   };
   const title = course.exam?.title || exam.name || "Aced";
-  return `<!DOCTYPE html>
+  return withCsp(`<!DOCTYPE html>
 <html lang="${page.lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="generator" content="Aced">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
 <title>${esc(title)}</title>
 <style>
 html, body { margin: 0; height: 100%; }
@@ -109,7 +110,18 @@ window.__learn = mountPlayer(root, {
 </script>
 </body>
 </html>
-`;
+`);
+}
+
+/**
+ * The page's policy: its one inline script by its hash, the player's modules as blob: URLs, its
+ * own styles and fonts; nothing from the net, no forms, no frames.
+ */
+function withCsp(page) {
+  const loader = /<script type="module">([\s\S]*?)<\/script>/.exec(page)[1];
+  const hash = require("crypto").createHash("sha256").update(loader, "utf8").digest("base64");
+  const csp = `default-src 'none'; script-src 'sha256-${hash}' blob:; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'`;
+  return page.replace("__CSP__", csp);
 }
 
 module.exports = { playerPage };

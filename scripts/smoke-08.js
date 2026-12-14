@@ -305,9 +305,9 @@ app.whenReady().then(async () => {
     await until(`window.aced.state().then((s) => { const e = s.exams.find((x) => x.id === 'sample-math'); return e.course.rounds.every((r) => r.intro) && !s.runs['sample-math']; })`, 60000);
     await until(`!!document.querySelector('.lp-hero') && !document.querySelector('.lp-introoffer')`);
     ok(true, "«Erklärungen ergänzen»: every round gets one (the Claude stand-in), the offer is gone");
-    const after = await js(`window.aced.state().then((s) => s.exams.find((x) => x.id === 'sample-math'))`);
-    ok(after.course.id === "course-from-080-test" && after.course.rounds.every((r, i) => JSON.stringify(r.steps) === JSON.stringify(plainCourse.rounds[i].steps) && r.minutes === plainCourse.rounds[i].minutes), "the same course: steps and minutes unchanged");
-    ok(after.learn && after.learn.steps["r1:0"] && after.learn.steps["r1:0"].best === 1, "the progress stays");
+    const withIntros = await js(`window.aced.state().then((s) => s.exams.find((x) => x.id === 'sample-math'))`);
+    ok(withIntros.course.id === "course-from-080-test" && withIntros.course.rounds.every((r, i) => JSON.stringify(r.steps) === JSON.stringify(plainCourse.rounds[i].steps) && r.minutes === plainCourse.rounds[i].minutes), "the same course: steps and minutes unchanged");
+    ok(withIntros.learn && withIntros.learn.steps["r1:0"] && withIntros.learn.steps["r1:0"].best === 1, "the progress stays");
     ok(await js(`document.querySelector('.lp-hero [data-next]').dataset.go === 'r1:intro'`), "Continue now leads to the first round's explanation");
     await key("Enter");
     await until(`window.__learn.current().view === 'intro'`);

@@ -7,7 +7,7 @@ const path = require("path");
 
 const GROUPS = {
   test: ["test.js", "test-ocr.js", "test-book.js", "test-formats.js", "test-share.js", "test-link.js", "test-learn.js", "test-07.js", "test-07b.js", "test-08.js"],
-  smoke: ["smoke.js", "smoke.js sample", "smoke.js damaged", "smoke-formats.js", "smoke-share.js", "smoke-06.js", "smoke-07.js", "smoke-07b.js", "smoke-08.js"],
+  smoke: ["smoke.js", "smoke.js sample", "smoke.js damaged", "smoke-formats.js", "smoke-share.js", "smoke-06.js", "smoke-07.js", "smoke-07b.js", "smoke-08.js", "smoke-web.js"],
 };
 const group = process.argv[2];
 if (!GROUPS[group]) {
