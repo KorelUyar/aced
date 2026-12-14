@@ -102,6 +102,11 @@ body.learning .bar {
 :where(.lp) *::after {
   box-sizing: border-box;
 }
+/* 0.8.3: no single word left alone on a paragraph's last line */
+:where(.lp) p,
+:where(.lp) li {
+  text-wrap: pretty;
+}
 /* the resets carry no weight (:where), so every .lp-* rule below wins over them */
 :where(.lp) button {
   font: inherit;
