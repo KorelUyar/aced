@@ -282,7 +282,7 @@ ${C.lz.length ? `<section class="lp-lz">
 <footer class="lp-foot">
   <p>${esc(L("from", C.made || "", modelName(C.model)))}</p>
   <p class="lp-keys">${esc(L("keys"))}</p>
-  <p class="lp-links"><button class="lp-link" data-rebuild>${esc(L("rebuild"))}</button>${opts.undo ? `<button class="lp-link" data-undo>${esc(L("undoCourse"))}</button>` : ""}<button class="lp-link" data-reset>${esc(L("reset"))}</button></p>
+  <p class="lp-links">${opts.rebuild ? `<button class="lp-link" data-rebuild>${esc(L("rebuild"))}</button>` : ""}${opts.undo ? `<button class="lp-link" data-undo>${esc(L("undoCourse"))}</button>` : ""}<button class="lp-link" data-reset>${esc(L("reset"))}</button></p>
 </footer>`);
     // two taps for what cannot be taken back easily (the button asks in its own row)
     const twice = (sel, sure, fn) => {

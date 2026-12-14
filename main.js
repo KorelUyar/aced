@@ -15,6 +15,7 @@ const macShare = require("./src/mac-share");
 const link = require("./src/link");
 const ink = require("./src/ink");
 const { examPage, footerOf } = require("./src/export");
+const { playerPage } = require("./src/webplayer");
 const { print } = require("./src/print");
 const ocr = require("./src/ocr");
 const secrets = require("./src/secrets");
@@ -880,8 +881,13 @@ async function makeShare(id, output, chosen, dir = shareFolder()) {
     fs.writeFileSync(file, bytes);
     return { file, left };
   }
-  const page = await examPage(exam, { lang });
   const html = path.join(dir, share.fileName(exam.name, "html"));
+  // 0.8.3: with a learning path, the web page is the player (src/webplayer.js); the PDF stays the plan
+  if (output === "web" && exam.course) {
+    fs.writeFileSync(html, playerPage(exam, { lang }));
+    return { file: html, left: [] };
+  }
+  const page = await examPage(exam, { lang });
   fs.writeFileSync(html, page);
   if (output === "web") return { file: html, left: [] };
   const pdf = path.join(dir, share.fileName(exam.name, "pdf"));
