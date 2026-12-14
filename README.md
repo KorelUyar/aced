@@ -30,14 +30,18 @@ answers around it were written by Claude Opus 5.5 through Claude Code in a real 
 
 ## What it does
 
-New in 0.8.1:
+New in 0.8.3:
 
 - **Explain first.** Every round of the learning path now opens with a short explanation of the
   topic (1 to 2 minutes to read: short blocks, the key terms in bold, one box with what to
   remember, a small table where it helps), written by your AI only from your material, so you
   don't have to guess the questions blind. The «Explanation» button above every question opens
-  it again. A learning path made with 0.8.0 offers «Add the explanations»: one AI request per
-  round, your progress stays.
+  it again. A learning path made with an earlier version offers «Add the explanations»: one AI
+  request per round, your progress stays.
+- **Share the learning path as a web page.** «Share» → «Web page» now saves one file that plays the
+  whole learning path in any browser, on a phone too, without the app and without the internet;
+  progress stays in that browser. (The PDF is still the plan.)
+- Clearer names («One-page summary», «Book plan»), a calmer overview, and the tabs fit a narrow window.
 
 New in 0.8:
 
